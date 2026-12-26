@@ -19,7 +19,7 @@ DMG := build/Jervis-$(VERSION).dmg
 
 .PHONY: dependencies build test app run install dmg icon identity clean
 
-# A global core.autocrlf=true would check them out with CRLF, which SwiftTerm's build tool cannot read. Only here: tests fail with it set.
+# SwiftTerm's build tool cannot read CRLF, which a global core.autocrlf=true gives. Only here: tests fail with it set.
 dependencies:
 	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false swift package resolve
 

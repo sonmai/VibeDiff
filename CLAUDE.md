@@ -142,12 +142,13 @@ Run `make test` before every commit. `Tests/VibeDiffTests/RealRepoChecks.swift` 
 This is Jervis, a fork of VibeDiff. `main` only follows upstream and gets no commits of ours; the fork's work is on `jervis`.
 
 - Renamed is what a person or macOS sees: `Info.plist`, the app, disk image and signing names in the `Makefile`, the settings database (`Jervis/Jervis.db`), the keychain entries (`Jervis Linear`, `Jervis Bitbucket`), and all text in the interface. The identifier and these locations belong together: with only one of them changed, both apps would share settings or keys.
-- Not renamed, so that upstream merges without conflicts: modules, targets, folders, types, the product `VibeDiff` that SwiftPM builds, stored keys and other identifiers that begin with `VibeDiff.`, temporary files, `README.md` below its note, `docs/` and `website/`.
+- Not renamed, so that upstream merges with few conflicts: modules, targets, folders, types, the product `VibeDiff` that SwiftPM builds, stored keys and other identifiers that begin with `VibeDiff.`, temporary files, `README.md` below its note, `docs/` and `website/`.
 - New text from upstream brings the old name along without a conflict. After every merge from upstream this has to print nothing; what it prints is text to rename, or a new identifier to leave alone:
 
   ```bash
   grep -rn VibeDiff Sources Info.plist --include='*.swift' --include=Info.plist | grep -vE ':[0-9]+:[[:space:]]*(//|import )|"VibeDiff\.|"VibeDiffChat'
   ```
 
+- That check does not read the `Makefile`, and it skips any line that holds a `"VibeDiff.` string. After a merge also run `grep -n VibeDiff Makefile`, which must print only the `--product VibeDiff` line and the `cp .build/release/VibeDiff` line, and look at any new `"VibeDiff.` string that names something outside the settings database, such as a defaults suite, a keychain entry or a folder.
 - Build through `make`, not `swift build`: `make dependencies` checks the libraries out with LF even if git is set to `core.autocrlf=true`. It does not repair a checkout that has CRLF already: delete `.build` then.
 - Known failures of `make test` without any change of ours, on the Mac where the fork is made: four issues in `CodeViewPixelTests`, which read real pixels of the screen. Popup checks in `AccountTests` and `GitWindowTests` can fail in a full run: run the suite alone before looking for a cause.
