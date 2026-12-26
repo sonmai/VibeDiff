@@ -21,6 +21,29 @@ public enum AgentKind: String, CaseIterable, Sendable {
         }
     }
 
+    public var newChatTitle: String {
+        switch self {
+        case .claude: "New Claude Chat"
+        case .codex: "New Codex Chat"
+        }
+    }
+
+    /// nil when the title names no conversation; the tab then keeps the name it shows.
+    public func conversationName(inTitle title: String) -> String? {
+        let name: String
+        switch self {
+        case .claude:
+            // Claude Code puts a mark before the name of the conversation.
+            name = String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
+        case .codex:
+            // `<spinner or Action Required> <conversation> | <project>`; the project alone before there is a name.
+            let rest = title.replacing(/^([\u{2800}-\u{28FF}] |\[ [!.] \] Action Required \| )/, with: "")
+            guard let end = rest.range(of: " | ", options: .backwards) else { return nil }
+            name = String(rest[..<end.lowerBound])
+        }
+        return name.isEmpty ? nil : name
+    }
+
     public func arguments(for session: ClaudeLaunch.Session) -> [String] {
         switch (self, session) {
         case (.claude, .new): []

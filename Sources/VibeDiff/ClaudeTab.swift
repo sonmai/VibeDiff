@@ -3,9 +3,11 @@ import os
 import SwiftTerm
 import VibeDiffCore
 
-/// One chat: Claude Code in its own terminal window, run in the project with one account, which it keeps.
+/// One chat: Claude Code or Codex in its own terminal window, run in the project. A Claude chat keeps the account it began with.
 /// It starts when the tab is first shown in an open pane.
 final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
+    let kind: AgentKind
+    let id = UUID()
     var account: ClaudeAccount?
     private(set) var session: ClaudeLaunch.Session
     private let launcher: ClaudeLaunch.Launcher
@@ -25,11 +27,12 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private var isReady = false
     private(set) var isRunning = false
     private(set) var problem: String?
-    /// What Claude Code calls the conversation, in the terminal's title.
+    /// What the CLI calls the conversation, in the terminal's title.
     private(set) var conversationTitle = ""
 
-    init(account: ClaudeAccount?, session: ClaudeLaunch.Session = .new, launcher: @escaping ClaudeLaunch.Launcher) {
-        self.account = account
+    init(kind: AgentKind, account: ClaudeAccount?, session: ClaudeLaunch.Session = .new, launcher: @escaping ClaudeLaunch.Launcher) {
+        self.kind = kind
+        self.account = kind == .claude ? account : nil
         self.session = session
         self.launcher = launcher
         super.init(nibName: nil, bundle: nil)
@@ -100,7 +103,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
 
     // MARK: Running
 
-    /// Once the pane is open; Claude Code draws for the size it starts with.
+    /// Once the pane is open; the CLI draws for the size it starts with.
     func startIfNeeded() {
         mayStart = true
         startIfPossible()
@@ -119,9 +122,9 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     }
 
     private func start() {
-        let session = session, account = account
+        let kind = kind, session = session, account = account
         Task { [weak self, launcher] in
-            let result = await launcher(.claude, session)
+            let result = await launcher(kind, session)
             guard let self, !isShutDown, let terminalView else { return }
             switch result {
             case .success(let launch):
@@ -136,11 +139,11 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
                 if environment["LANG"] == nil { environment["LANG"] = "en_US.UTF-8" }
                 terminalView.startProcess(executable: launch.executable.path, args: launch.arguments,
                                           environment: environment.map { "\($0.key)=\($0.value)" },
-                                          execName: "claude", currentDirectory: launch.folder.path)
+                                          execName: kind.executableName, currentDirectory: launch.folder.path)
                 isRunning = true
                 problem = nil
             case .failure:
-                fail("Claude Code was not found. Install it, or check that your shell\u{2019}s PATH includes it.")
+                fail("\(kind.displayName) was not found. Install it, or check that your shell\u{2019}s PATH includes it.")
             }
             onChange?()
         }
@@ -197,7 +200,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         bar.isHidden = false
     }
 
-    /// Releases the terminal; the caller hangs up Claude Code with the teardown, and escalates for what survives.
+    /// Releases the terminal; the caller hangs up the CLI with the teardown, and escalates for what survives.
     func shutdown() -> [ProcessTeardown] {
         isShutDown = true
         guard let terminalView else { return [] }
@@ -226,22 +229,21 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
-        // Claude Code puts a mark before the name of the conversation.
-        let name = String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
-        guard name != conversationTitle else { return }
+        guard let name = kind.conversationName(inTitle: title), name != conversationTitle else { return }
         conversationTitle = name
         onChange?()
     }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
         guard !isShutDown, source === terminalView else { return }
-        fail(exitCode == 0 ? "Claude Code has ended." : exitCode.map { "Claude Code ended with code \($0)." } ?? "Claude Code was stopped by a signal.")
+        let name = kind.displayName
+        fail(exitCode == 0 ? "\(name) has ended." : exitCode.map { "\(name) ended with code \($0)." } ?? "\(name) was stopped by a signal.")
         onChange?()
     }
 
     func processFailedToStart(source: TerminalView, error: LocalProcessError) {
         guard !isShutDown, source === terminalView else { return }
-        fail("Claude Code could not start: \(TerminalViewController.reason(error))")
+        fail("\(kind.displayName) could not start: \(TerminalViewController.reason(error))")
         onChange?()
     }
 }

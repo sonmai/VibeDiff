@@ -5,7 +5,16 @@ import Testing
 import VibeDiffTestSupport
 @testable import VibeDiff
 
-/// A project window whose chats run a stand-in for Claude Code's terminal window.
+/// Installs both stand-ins, Claude's in `folder` and Codex's in `folder/codex`, and starts the one of the kind asked for.
+func standInLauncher(_ claude: FakeClaude, _ codex: FakeCodex, in folder: URL, root: URL) throws -> ClaudeLaunch.Launcher {
+    let claudePath = try claude.install(in: folder), codexPath = try codex.install(in: folder.appendingPathComponent("codex"))
+    return { kind, session in
+        ClaudeLaunch.prepare(kind, folder: root, session: session, environment: ["PATH": "/usr/bin:/bin", "HOME": root.path],
+                             executablePath: (kind == .claude ? claudePath : codexPath).path)
+    }
+}
+
+/// A project window whose chats run stand-ins for the terminal windows of Claude Code and Codex.
 @MainActor
 final class ClaudeProbe {
     let fixture = WindowFixture()
@@ -13,29 +22,47 @@ final class ClaudeProbe {
     private(set) var controller: ProjectWindowController!
     private(set) var keyboard: Keyboard!
 
-    init(_ fake: FakeClaude = FakeClaude(), monitor: AccountMonitor = AccountMonitor(), hidesPane: Bool = false, changing changes: [String: [Int]] = [:]) throws {
+    init(_ fake: FakeClaude = FakeClaude(), codex: FakeCodex = FakeCodex(), monitor: AccountMonitor = AccountMonitor(), hidesPane: Bool = false,
+         changing changes: [String: [Int]] = [:]) throws {
         if !changes.isEmpty { fixture.makeRepo(lines: 40, changing: changes) }
         if hidesPane { WindowLayoutStore(storage: fixture.storage).sideCollapsed = true }
         fakeFolder = try TemporaryFolder()
-        let claude = try fake.install(in: fakeFolder.url)
-        let root = fixture.folder
-        controller = fixture.open(command: nil, chat: { kind, session in
-            ClaudeLaunch.prepare(kind, folder: root, session: session, environment: ["PATH": "/usr/bin:/bin", "HOME": root.path], executablePath: claude.path)
-        }, monitor: monitor)
+        let launcher = try standInLauncher(fake, codex, in: fakeFolder.url, root: fixture.folder)
+        controller = fixture.open(command: nil, chat: launcher, monitor: monitor)
         keyboard = Keyboard(controller)
     }
 
     func tearDown() { fixture.tearDown() }
 
     var chat: ClaudeTab { controller.chat }
-    var arguments: [String]? { FakeClaude.arguments(in: fakeFolder.url) }
+    func folder(of kind: AgentKind) -> URL { kind == .claude ? fakeFolder.url : fakeFolder.url.appendingPathComponent("codex") }
+    var launches: [[String]] { StandIn.launches(in: folder(of: chat.kind)) }
+    var arguments: [String]? { launches.last }
+    var input: String { StandIn.input(in: folder(of: chat.kind)) }
     var configFolder: String? { FakeClaude.configFolder(in: fakeFolder.url) }
-    var input: String { FakeClaude.input(in: fakeFolder.url) }
 
-    /// Opens the pane, which starts the shown chat, and waits until Claude Code has drawn.
-    func started() async -> Bool {
+    /// Opens the pane, which starts the shown chat, and waits until the stand-in has run that often.
+    func launched(_ count: Int = 1) async -> Bool {
         controller.showSidePane(nil)
-        return await waitUntil { self.arguments != nil && self.chat.isRunning && !self.chat.conversationTitle.isEmpty }
+        return await waitUntil { self.launches.count >= count }
+    }
+
+    /// For the first start of a stand-in that names a conversation.
+    func started() async -> Bool {
+        guard await launched() else { return false }
+        return await waitUntil { self.chat.isRunning && !self.chat.conversationTitle.isEmpty }
+    }
+
+    func startAgain() throws {
+        click(try #require(find(NSButton.self, in: chat.view) { $0.title == "Start Again" }))
+    }
+
+    func say(_ signals: [TerminalSignal]) { StandIn.say(signals, in: folder(of: chat.kind)) }
+    func end(_ code: Int32) { StandIn.end(code, in: folder(of: chat.kind)) }
+
+    /// Returns once what was waiting on the main queue has run.
+    func mainQueueDrained() async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
     }
 }
 
@@ -49,6 +76,45 @@ struct ClaudeTabTests {
         #expect(probe.arguments == [] && probe.configFolder == "")
         #expect(probe.chat.conversationTitle == "Fix the coupon" && probe.controller.rightPane.bar.tabs.first?.item.title == "Fix the coupon")
         #expect(probe.chat.hasFocus)
+    }
+
+    @Test func aCodexChatRunsCodex() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        probe.controller.rightPane.newChat(.codex)
+        #expect(await probe.started())
+        #expect(probe.launches == [["--no-daemon"]] && probe.chat.kind == .codex)
+        let tabs = probe.controller.rightPane.bar.tabs
+        let claude = try #require(tabs.first), codex = try #require(tabs.last)
+        #expect(codex.item.title == "Fix the coupon" && codex.item.icon != nil && codex.item.kind == "Codex")
+        #expect(codex.toolTip?.contains("Codex") == true && codex.accessibilityLabel() == "Fix the coupon, Codex")
+        #expect(probe.controller.rightPane.chats.first?.kind == .claude && claude.item.icon != nil && claude.item.icon !== codex.item.icon)
+    }
+
+    @Test func aChatKeepsItsKindAndItsNameWhenItStartsAgain() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        probe.controller.rightPane.newChat(.codex)
+        #expect(await probe.started())
+        func title() -> String? { probe.controller.rightPane.bar.tabs.last?.item.title }
+        func pasteMode() -> Bool? { probe.chat.terminalView?.terminalInputStateSnapshot()?.bracketedPasteMode }
+        // As both CLIs do when they end.
+        probe.say([.title(""), .pasteOff])
+        #expect(await waitUntil { pasteMode() == false })
+        probe.end(3)
+        #expect(await waitUntil { probe.chat.problem == "Codex ended with code 3." })
+        #expect(title() == "Fix the coupon")
+        _ = try FakeCodex(opening: [.title("shop"), .pasteOn, .report(state: "idle")]).install(in: probe.folder(of: .codex))
+        try probe.startAgain()
+        #expect(await probe.launched(2))
+        #expect(probe.launches == [["--no-daemon"], ["resume", "--last", "--no-daemon"]] && probe.chat.kind == .codex)
+        #expect(await waitUntil { pasteMode() == true })
+        await probe.mainQueueDrained()
+        #expect(title() == "Fix the coupon")
+        probe.say([.title("Count cups | shop")])
+        #expect(await waitUntil { title() == "Count cups" })
+        probe.say([.title("Codex | shop")])
+        #expect(await waitUntil { title() == "Codex" })
     }
 
     @Test func continueLastConversationContinuesIt() async throws {
@@ -77,8 +143,8 @@ struct ClaudeTabTests {
         defer { probe.tearDown() }
         #expect(await probe.started())
         probe.controller.addToClaude("src/my cart.ts")
-        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 3...5, version: nil, text: "x"))
-        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 2...2, version: "commit abc1234", text: "let a = 1"))
+        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 3...5, version: nil, text: "x", for: .claude))
+        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 2...2, version: "commit abc1234", text: "let a = 1", for: .claude))
         #expect(await waitUntil { probe.input.hasSuffix("\u{1B}[201~") })
         #expect(probe.input == "@\"src/my cart.ts\" @a.ts#L3-5 \u{1B}[200~line 2 of a.ts, in commit abc1234:\n```\nlet a = 1\n```\n\u{1B}[201~")
     }
@@ -113,8 +179,7 @@ struct ClaudeTabTests {
         probe.controller.showSidePane(nil)
         #expect(await waitUntil { probe.chat.problem == "Claude Code ended with code 3." })
         #expect(probe.controller.rightPane.bar.tabs.first?.item.status == .failed)
-        let again = try #require(find(NSButton.self, in: probe.chat.view) { $0.title == "Start Again" })
-        click(again)
+        try probe.startAgain()
         #expect(await waitUntil { probe.arguments == ["--continue"] })
     }
 

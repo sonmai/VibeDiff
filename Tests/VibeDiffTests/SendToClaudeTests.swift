@@ -32,9 +32,11 @@ struct SendToClaudeTests {
         view.mouseUp(with: event(.leftMouseUp, last, view.textOrigin + 400))
     }
 
-    @Test func aSelectionIsSentFromTheEditor() async throws {
+    @Test(arguments: [(AgentKind.claude, "@a.ts#L6-7 "), (.codex, "@a.ts (lines 6-7) ")])
+    func aSelectionIsSentFromTheEditor(kind: AgentKind, sent: String) async throws {
         let probe = try await opened()
         defer { probe.tearDown() }
+        if kind == .codex { probe.controller.rightPane.newChat(.codex) }
         await show("a.ts", probe)
         let view = probe.controller.code.codeView, button = view.sendButton
         let row = try #require(view.rows.firstIndex { $0.newLine == 5 })
@@ -44,7 +46,8 @@ struct SendToClaudeTests {
         #expect(button.frame.minY >= CGFloat(row + 2) * view.lineHeight)
         click(button)
         #expect(button.isHidden && !probe.controller.split.sideItem.isCollapsed)
-        #expect(await waitUntil { probe.input == "@a.ts#L6-7 " })
+        #expect(probe.chat.kind == kind)
+        #expect(await waitUntil { probe.input == sent })
     }
 
     @Test func theKeyDoesWhatTheButtonDoes() async throws {

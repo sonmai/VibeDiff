@@ -42,7 +42,7 @@ extension ProjectWindowController {
         let version = file.revision.map { "\(code.isOld ? "the version before " : "")\($0.pullRequest.map { "\($0.service.request) \($0.repository)\($0.label)" } ?? "commit \($0.shortCommit)")" } ?? (code.isOld ? "the version before the changes" : nil)
         let path = code.isOld ? file.oldPath ?? file.path : file.path
         showSidePane(nil)
-        chat.paste(ClaudeMention.selection(path: path, lines: code.lines, version: version, text: code.text))
+        chat.paste(ClaudeMention.selection(path: path, lines: code.lines, version: version, text: code.text, for: chat.kind))
         window?.makeKeyAndOrderFront(nil)
     }
 

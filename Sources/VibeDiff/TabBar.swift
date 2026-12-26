@@ -15,6 +15,8 @@ final class TabBar: NSView {
         var isWhole = false
         var mark: FileMark?
         var icon: NSImage?
+        /// Said in the tooltip and to VoiceOver.
+        var kind = ""
     }
 
     static let height: CGFloat = 40
@@ -198,8 +200,8 @@ final class TabView: NSView {
         case .failed: (.systemRed, "problem")
         }
         dot.contentTintColor = color
-        toolTip = item.toolTip.isEmpty ? item.title : item.toolTip
-        setAccessibilityLabel([item.title, meaning].filter { !$0.isEmpty }.joined(separator: ", "))
+        toolTip = [item.toolTip.isEmpty ? item.title : item.toolTip, item.kind].filter { !$0.isEmpty }.joined(separator: "\n")
+        setAccessibilityLabel([item.title, item.kind, meaning].filter { !$0.isEmpty }.joined(separator: ", "))
         setAccessibilityValue(isShown)
         showCross()
         needsDisplay = true

@@ -10,9 +10,13 @@ public enum ClaudeMention {
         "@" + quoted(path) + " "
     }
 
-    /// `@src/cart.ts#L12-18 ` for the file on disk; other versions go as their text.
-    public static func selection(path: String, lines: ClosedRange<Int>, version: String?, text: String) -> String {
-        let range = lines.count > 1 ? "#L\(lines.lowerBound)-\(lines.upperBound)" : "#L\(lines.lowerBound)"
+    /// For the file on disk `@src/cart.ts#L12-18 `, or `@src/cart.ts (lines 12-18) ` for Codex; other versions go as their text.
+    public static func selection(path: String, lines: ClosedRange<Int>, version: String?, text: String, for kind: AgentKind) -> String {
+        let numbers = lines.count > 1 ? "\(lines.lowerBound)-\(lines.upperBound)" : "\(lines.lowerBound)"
+        let range = switch kind {
+        case .claude: "#L" + numbers
+        case .codex: " (\(lines.count > 1 ? "lines" : "line") \(numbers))"
+        }
         guard let version else { return "@" + quoted(path) + range + " " }
         let place = lines.count > 1 ? "lines \(lines.lowerBound) to \(lines.upperBound)" : "line \(lines.lowerBound)"
         let shown = text.count > textLimit ? text.prefix(textLimit) + "\n[cut here]" : text[...]

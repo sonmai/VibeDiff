@@ -85,7 +85,7 @@ struct RightPaneTests {
         #expect(pane.chats.count == 2 && controller.chat !== first && controller.chat.hasFocus)
         #expect(await waitUntil { launches.count == 2 })
         #expect(first.view.isHidden && !controller.chat.view.isHidden)
-        #expect(bar.tabs.map(\.item.title) == ["New Chat", "New Chat"])
+        #expect(bar.tabs.map(\.item.title) == ["New Claude Chat", "New Claude Chat"])
 
         // Back and forth starts nothing again.
         bar.tabs[0].onChoose()

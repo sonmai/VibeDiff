@@ -1,10 +1,10 @@
 import AppKit
 import VibeDiffCore
 
-/// The right pane: a tab per chat, with the account at their right, each Claude Code in its own terminal window, which starts when the tab is first shown in an open pane.
+/// The right pane: a tab per chat, with the account at their right, each a CLI in its own terminal window, which starts when the tab is first shown in an open pane.
 final class RightPaneViewController: NSViewController {
-    /// With this account, or that of the project.
-    private let makeChat: (ClaudeAccount?) -> ClaudeTab
+    /// A Claude chat gets the project's account.
+    private let makeChat: (AgentKind) -> ClaudeTab
     private(set) var chats: [ClaudeTab] = []
     private(set) var current: ClaudeTab
     /// A chat came, went or does something else.
@@ -16,9 +16,9 @@ final class RightPaneViewController: NSViewController {
     /// Set by the first start, so layout during the window's setup starts nothing.
     private var starts = false
 
-    init(makeChat: @escaping (ClaudeAccount?) -> ClaudeTab) {
+    init(makeChat: @escaping (AgentKind) -> ClaudeTab) {
         self.makeChat = makeChat
-        current = makeChat(nil)
+        current = makeChat(.claude)
         super.init(nibName: nil, bundle: nil)
         add(current)
     }
@@ -68,8 +68,8 @@ final class RightPaneViewController: NSViewController {
 
     /// A new chat next to the others, with the keyboard; or one that continues the project's last conversation.
     @discardableResult
-    func newChat(continuingLast: Bool = false) -> ClaudeTab {
-        let chat = makeChat(nil)
+    func newChat(_ kind: AgentKind = .claude, continuingLast: Bool = false) -> ClaudeTab {
+        let chat = makeChat(kind)
         add(chat)
         if continuingLast { chat.continueLast() }
         show(chat)
@@ -79,7 +79,7 @@ final class RightPaneViewController: NSViewController {
 
     /// In the shown chat while it has not started, else in a new tab.
     func continueLast() {
-        if !current.hasStarted { current.continueLast() } else { newChat(continuingLast: true) }
+        if !current.hasStarted { current.continueLast() } else { newChat(current.kind, continuingLast: true) }
     }
 
     func show(_ chat: ClaudeTab) {
@@ -102,14 +102,14 @@ final class RightPaneViewController: NSViewController {
         return true
     }
 
-    /// The neighbour takes its place; the last one is replaced by a new chat. Claude Code keeps the conversation for `/resume`.
+    /// The neighbour takes its place; the last one is replaced by a new chat of its kind. The CLI keeps the conversation for `/resume`.
     private func close(_ chat: ClaudeTab) {
         guard let index = chats.firstIndex(where: { $0 === chat }) else { return }
         let hadFocus = hasFocus
         chats.remove(at: index)
         chat.onChange = nil
         ProcessTeardown.finishLater(chat.shutdown())
-        if chats.isEmpty { add(makeChat(nil)) }
+        if chats.isEmpty { add(makeChat(chat.kind)) }
         if current === chat { show(chats[min(index, chats.count - 1)]) } else { showTabs() }
         drop(chat)
         if hadFocus { focus() }
@@ -126,7 +126,8 @@ final class RightPaneViewController: NSViewController {
 
     private func title(_ chat: ClaudeTab) -> String {
         let words = chat.conversationTitle.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !words.isEmpty, words != "Claude Code" else { return "New Chat" }
+        // Claude Code's title before the conversation has a name is its own.
+        guard !words.isEmpty, chat.kind != .claude || words != "Claude Code" else { return chat.kind.newChatTitle }
         return words.count > 40 ? words.prefix(40) + "\u{2026}" : words
     }
 
@@ -134,7 +135,8 @@ final class RightPaneViewController: NSViewController {
         guard isViewLoaded else { return }
         onChange()
         bar.show(chats.map { chat in
-            .init(id: ObjectIdentifier(chat), title: title(chat), status: chat.problem != nil ? .failed : .none)
+            .init(id: ObjectIdentifier(chat), title: title(chat), status: chat.problem != nil ? .failed : .none,
+                  icon: chat.kind.icon, kind: chat.kind.displayName)
         }, shown: ObjectIdentifier(current))
     }
 
@@ -154,6 +156,6 @@ final class RightPaneViewController: NSViewController {
         if starts { startShown() }
     }
 
-    /// Hangs up every Claude Code.
+    /// Hangs up every chat.
     func shutdown() -> [ProcessTeardown] { chats.flatMap { $0.shutdown() } }
 }
