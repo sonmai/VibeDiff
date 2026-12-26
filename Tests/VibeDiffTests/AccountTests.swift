@@ -26,8 +26,8 @@ struct AccountTests {
             """
             try script.write(to: claude, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
-            controller = fixture.open(command: nil, chat: { [folder = fixture.folder] session in
-                ClaudeLaunch.prepare(folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], claudePath: claude.path)
+            controller = fixture.open(command: nil, chat: { [folder = fixture.folder] kind, session in
+                ClaudeLaunch.prepare(kind, folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], executablePath: claude.path)
             }, monitor: monitor)
             controller.accounts.home = fixture.folder.path
         }
@@ -182,10 +182,10 @@ struct AccountTests {
             defer { fixture.tearDown() }
             let claude = try FakeClaude().install(in: fakes.url)
             var launches = 0
-            let controller = fixture.open(command: nil, chat: { [folder = fixture.folder] session in
+            let controller = fixture.open(command: nil, chat: { [folder = fixture.folder] kind, session in
                 launches += 1
                 // The first is the chat; whoever asks for the login gets no answer.
-                return launches == 1 ? ClaudeLaunch.prepare(folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], claudePath: claude.path) : .failure(.notFound)
+                return launches == 1 ? ClaudeLaunch.prepare(kind, folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], executablePath: claude.path) : .failure(.notFound)
             }, monitor: monitor)
             controller.showSidePane(nil)
             #expect(await waitUntil { controller.chat.isRunning })

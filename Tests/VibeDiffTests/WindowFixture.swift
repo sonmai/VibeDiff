@@ -12,7 +12,7 @@ final class MemoryStorage: KeyValueStorage {
 
 /// Opens project windows on temporary folders with in-memory layout storage. Never starts the real `claude`.
 final class WindowFixture {
-    static let noClaude: ClaudeLaunch.Launcher = { _ in .failure(.notFound) }
+    static let noClaude: ClaudeLaunch.Launcher = { _, _ in .failure(.notFound) }
 
     let folder: URL
     let storage = MemoryStorage()

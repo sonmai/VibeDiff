@@ -9,7 +9,7 @@ final class LaunchCounter {
     var count = 0
 
     var launcher: ClaudeLaunch.Launcher {
-        { [self] _ in
+        { [self] _, _ in
             count += 1
             return .failure(.notFound)
         }

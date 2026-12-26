@@ -10,9 +10,11 @@ struct ClaudeAccountTests {
         let shell = ["PATH": "/bin", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t", "ANTHROPIC_BASE_URL": "u", "CLAUDE_CODE_OAUTH_TOKEN": "o",
                      "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CONFIG_DIR": "/other", "ANTHROPIC_MODEL": "m"]
         #expect(work.environment(from: shell) == ["PATH": "/bin", "CLAUDE_CONFIG_DIR": "/h/.claude-work", "ANTHROPIC_MODEL": "m"])
-        let launch = ClaudeLaunch(executable: URL(fileURLWithPath: "/bin/claude"), folder: URL(fileURLWithPath: "/p"), environment: shell, session: .continueLast)
+        let launch = ClaudeLaunch(kind: .claude, executable: URL(fileURLWithPath: "/bin/claude"), folder: URL(fileURLWithPath: "/p"), environment: shell, session: .continueLast)
         #expect(launch.using(nil) == launch)
         #expect(launch.using(work).configDirectory.path == "/h/.claude-work" && launch.using(work).session == .continueLast)
+        let codex = ClaudeLaunch(kind: .codex, executable: URL(fileURLWithPath: "/bin/codex"), folder: URL(fileURLWithPath: "/p"), environment: shell, session: .continueLast)
+        #expect(codex.using(work) == codex)
     }
 
     @Test(arguments: [("Work", "work"), ("Công ty Đỏ", "cong-ty-do"), ("../../etc", "etc"), ("日本", "account"), ("a'b c", "a-b-c")])
@@ -21,7 +23,7 @@ struct ClaudeAccountTests {
     }
 
     @Test func theLoginCommandIsQuoted() {
-        let launch = ClaudeLaunch(executable: URL(fileURLWithPath: "/opt/my tools/claude"), folder: URL(fileURLWithPath: "/p"), environment: [:], session: .continueLast)
+        let launch = ClaudeLaunch(kind: .claude, executable: URL(fileURLWithPath: "/opt/my tools/claude"), folder: URL(fileURLWithPath: "/p"), environment: [:], session: .continueLast)
         #expect(launch.loginCommand == "env -u CLAUDE_CONFIG_DIR '/opt/my tools/claude' auth login")
         let odd = ClaudeAccount(id: "1", name: "x", folder: "/h/it's; rm")
         #expect(launch.using(odd).loginCommand == "env CLAUDE_CONFIG_DIR='/h/it'\\''s; rm' '/opt/my tools/claude' auth login")
@@ -34,7 +36,7 @@ struct ClaudeAccountTests {
         let file = folder.url.appendingPathComponent("claude")
         try "#!/bin/sh\n[ \"$1 $2\" = \"auth status\" ] || exit 9\n\(script)\n".write(to: file, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
-        return await ClaudeLaunch(executable: file, folder: folder.url, environment: [:], session: .continueLast).using(work).login(timeout: timeout)
+        return await ClaudeLaunch(kind: .claude, executable: file, folder: folder.url, environment: [:], session: .continueLast).using(work).login(timeout: timeout)
     }
 
     @Test func asksWhoIsLoggedIn() async throws {

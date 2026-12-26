@@ -121,7 +121,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private func start() {
         let session = session, account = account
         Task { [weak self, launcher] in
-            let result = await launcher(session)
+            let result = await launcher(.claude, session)
             guard let self, !isShutDown, let terminalView else { return }
             switch result {
             case .success(let launch):

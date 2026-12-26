@@ -9,7 +9,7 @@ import VibeDiffTestSupport
 
 /// A chat whose `claude` is the given script, run in `folder`.
 private func chat(_ claude: URL, in folder: URL) -> ClaudeLaunch.Launcher {
-    { session in ClaudeLaunch.prepare(folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], claudePath: claude.path) }
+    { kind, session in ClaudeLaunch.prepare(kind, folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], executablePath: claude.path) }
 }
 
 /// Ignores hangup and termination, and never reads its input.

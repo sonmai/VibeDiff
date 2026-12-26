@@ -2,29 +2,25 @@ import Foundation
 
 public enum ClaudeLaunchError: Error, Equatable, Sendable { case notFound }
 
-/// Everything needed to start `claude` in its own terminal window, in one folder.
+/// Everything needed to start a chat's program in its own terminal window, in one folder.
 public struct ClaudeLaunch: Equatable, Sendable {
     public enum Session: Equatable, Sendable { case new, continueLast }
-    public typealias Launcher = @MainActor (ClaudeLaunch.Session) async -> Result<ClaudeLaunch, ClaudeLaunchError>
+    public typealias Launcher = @MainActor (AgentKind, ClaudeLaunch.Session) async -> Result<ClaudeLaunch, ClaudeLaunchError>
 
+    public let kind: AgentKind
     public let executable: URL, folder: URL, environment: [String: String]
     public var session: Session
 
-    public var arguments: [String] {
-        switch session {
-        case .new: []
-        case .continueLast: ["--continue"]
-        }
-    }
+    public var arguments: [String] { kind.arguments(for: session) }
 
     /// Login environment (cached per app run, loaded again after a .notFound), repository root from GitClient, else folder,
-    /// and the ClaudePath user default.
+    /// and the user default under the kind's pathOverrideKey.
     public static func live(folder: URL) -> Launcher {
-        { session in
+        { kind, session in
             let root = (try? await GitClient.open(folder))?.layout.root ?? folder
             let environment = await LoginEnvironmentCache.environment()
-            let result = ClaudeLaunch.prepare(folder: root, session: session, environment: environment,
-                                              claudePath: UserDefaults.standard.string(forKey: "ClaudePath"))
+            let result = ClaudeLaunch.prepare(kind, folder: root, session: session, environment: environment,
+                                              executablePath: UserDefaults.standard.string(forKey: kind.pathOverrideKey))
             if case .failure(.notFound) = result { LoginEnvironmentCache.forget() }
             return result
         }
@@ -39,19 +35,19 @@ public struct ClaudeLaunch: Equatable, Sendable {
     }
 
     /// environment: the login environment, passed on unchanged.
-    /// claudePath: the ClaudePath user default; when set it is used instead of a PATH lookup, and must be executable.
-    public static func prepare(folder: URL, session: Session, environment: [String: String],
-                               claudePath: String? = nil) -> Result<ClaudeLaunch, ClaudeLaunchError> {
+    /// executablePath: the user default under the kind's pathOverrideKey; when set it is used instead of a PATH lookup, and must be executable.
+    public static func prepare(_ kind: AgentKind, folder: URL, session: Session, environment: [String: String],
+                               executablePath: String? = nil) -> Result<ClaudeLaunch, ClaudeLaunchError> {
         let executable: URL?
-        if var claudePath, !claudePath.isEmpty {
-            if claudePath == "~" || claudePath.hasPrefix("~/") {
-                claudePath = (environment["HOME"] ?? NSHomeDirectory()) + claudePath.dropFirst()
+        if var executablePath, !executablePath.isEmpty {
+            if executablePath == "~" || executablePath.hasPrefix("~/") {
+                executablePath = (environment["HOME"] ?? NSHomeDirectory()) + executablePath.dropFirst()
             }
-            executable = LoginEnvironment.isExecutableFile(claudePath) ? URL(fileURLWithPath: claudePath) : nil
+            executable = LoginEnvironment.isExecutableFile(executablePath) ? URL(fileURLWithPath: executablePath) : nil
         } else {
-            executable = LoginEnvironment.executable(named: "claude", path: environment["PATH"])
+            executable = LoginEnvironment.executable(named: kind.executableName, path: environment["PATH"])
         }
         guard let executable else { return .failure(.notFound) }
-        return .success(ClaudeLaunch(executable: executable, folder: folder, environment: environment, session: session))
+        return .success(ClaudeLaunch(kind: kind, executable: executable, folder: folder, environment: environment, session: session))
     }
 }

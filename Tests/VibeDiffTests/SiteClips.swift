@@ -184,9 +184,9 @@ private final class Film {
         let storage = MemoryStorage(), root = shop.root, config = try TemporaryFolder()
         storage.write(NSStringFromRect(NSRect(x: 40, y: 40, width: size.width, height: size.height)), "VibeDiff.windowFrame")
         let environment = ["PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": config.url.path]
-        controller = ProjectWindowController(folder: root, startupCommand: nil, chat: { session in
+        controller = ProjectWindowController(folder: root, startupCommand: nil, chat: { kind, session in
             guard let claude else { return .failure(.notFound) }
-            return ClaudeLaunch.prepare(folder: root, session: session, environment: environment, claudePath: claude.appendingPathComponent("claude").path)
+            return ClaudeLaunch.prepare(kind, folder: root, session: session, environment: environment, executablePath: claude.appendingPathComponent("claude").path)
         }, storage: storage, reviews: reviews)
         controller.accounts.home = root.path
         controller.runner.environment = { ["PATH": "/usr/bin:/bin", "HOME": "/var/empty"] }

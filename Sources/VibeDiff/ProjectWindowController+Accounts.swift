@@ -26,7 +26,7 @@ extension ProjectWindowController {
 
     private func readLogin(of account: ClaudeAccount?) {
         Task { [launcher, monitor] in
-            if case .success(let launch) = await launcher(.continueLast) { _ = await monitor.readLogin(of: account, with: launch) }
+            if case .success(let launch) = await launcher(.claude, .continueLast) { _ = await monitor.readLogin(of: account, with: launch) }
         }
     }
 
@@ -56,7 +56,7 @@ extension ProjectWindowController {
         panel.open(below: rightPane.accountButton, of: window)
         for (index, choice) in choices.enumerated() {
             Task { [weak panel, launcher, monitor] in
-                guard case .success(let launch) = await launcher(.continueLast), let login = await monitor.readLogin(of: choice.account, with: launch) else { return }
+                guard case .success(let launch) = await launcher(.claude, .continueLast), let login = await monitor.readLogin(of: choice.account, with: launch) else { return }
                 panel?.show(login: Self.text(login), ofRow: index)
             }
         }
@@ -75,7 +75,7 @@ extension ProjectWindowController {
     /// Opens a terminal with Claude Code's own login, which continues in the browser.
     func logIn(to account: ClaudeAccount?) {
         Task { [weak self, launcher] in
-            let result = await launcher(.continueLast)
+            let result = await launcher(.claude, .continueLast)
             guard let self else { return }
             switch result {
             case .success(let launch): logIn(with: launch.using(account))
@@ -101,7 +101,7 @@ extension ProjectWindowController {
             let account = accounts.add(name)
             use(account)
             Task { [weak self, launcher] in
-                guard case .success(let launch) = await launcher(.continueLast) else { self?.logIn(to: account); return }
+                guard case .success(let launch) = await launcher(.claude, .continueLast) else { self?.logIn(to: account); return }
                 // The folder may be one that was used before.
                 if await self?.monitor.readLogin(of: account, with: launch)?.isLoggedIn != true { self?.logIn(with: launch.using(account)) }
             }

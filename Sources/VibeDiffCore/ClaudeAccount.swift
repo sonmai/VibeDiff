@@ -52,10 +52,10 @@ public struct ClaudeLogin: Equatable, Sendable {
 }
 
 extension ClaudeLaunch {
-    /// The same start with another login; nil leaves everything as the shell has it.
+    /// The same start with another login of Claude Code; nil, or a start of Codex, stays as it is.
     public func using(_ account: ClaudeAccount?) -> ClaudeLaunch {
-        guard let account else { return self }
-        return ClaudeLaunch(executable: executable, folder: folder, environment: account.environment(from: environment), session: session)
+        guard let account, kind == .claude else { return self }
+        return ClaudeLaunch(kind: kind, executable: executable, folder: folder, environment: account.environment(from: environment), session: session)
     }
 
     /// nil when Claude Code does not answer.

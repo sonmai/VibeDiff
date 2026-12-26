@@ -19,8 +19,8 @@ final class ClaudeProbe {
         fakeFolder = try TemporaryFolder()
         let claude = try fake.install(in: fakeFolder.url)
         let root = fixture.folder
-        controller = fixture.open(command: nil, chat: { session in
-            ClaudeLaunch.prepare(folder: root, session: session, environment: ["PATH": "/usr/bin:/bin", "HOME": root.path], claudePath: claude.path)
+        controller = fixture.open(command: nil, chat: { kind, session in
+            ClaudeLaunch.prepare(kind, folder: root, session: session, environment: ["PATH": "/usr/bin:/bin", "HOME": root.path], executablePath: claude.path)
         }, monitor: monitor)
         keyboard = Keyboard(controller)
     }

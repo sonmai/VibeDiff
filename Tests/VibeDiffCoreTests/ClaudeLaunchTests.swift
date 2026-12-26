@@ -5,13 +5,7 @@ import VibeDiffTestSupport
 
 struct ClaudeLaunchTests {
     private func launch(_ session: ClaudeLaunch.Session = .new, environment: [String: String] = [:]) throws -> ClaudeLaunch {
-        try ClaudeLaunch.prepare(folder: URL(fileURLWithPath: "/tmp"), session: session, environment: environment, claudePath: "/bin/sh").get()
-    }
-
-    /// Claude Code's own terminal window, new or with the folder's last conversation.
-    @Test func arguments() throws {
-        #expect(try launch().arguments == [])
-        #expect(try launch(.continueLast).arguments == ["--continue"])
+        try ClaudeLaunch.prepare(.claude, folder: URL(fileURLWithPath: "/tmp"), session: session, environment: environment, executablePath: "/bin/sh").get()
     }
 
     // The login environment has no nesting variables; the user's own CLAUDE_CODE_* settings must arrive.
@@ -22,16 +16,19 @@ struct ClaudeLaunchTests {
 
     @Test func notFoundWithoutClaude() throws {
         let folder = try TemporaryFolder()
-        let result = ClaudeLaunch.prepare(folder: folder.url, session: .continueLast, environment: ["PATH": folder.url.path])
+        let result = ClaudeLaunch.prepare(.claude, folder: folder.url, session: .continueLast, environment: ["PATH": folder.url.path])
         #expect(result == .failure(.notFound))
     }
 
-    @Test func findsClaudeOnThePath() throws {
+    @Test func findsEachProgramOnThePath() throws {
         let folder = try TemporaryFolder()
         let claude = try folder.executable("claude")
-        let launch = try ClaudeLaunch.prepare(folder: folder.url, session: .continueLast, environment: ["PATH": folder.url.path]).get()
-        #expect(launch.executable.path == claude.path)
-        #expect(launch.folder == folder.url)
+        let codex = try folder.executable("codex")
+        for (kind, program) in [(AgentKind.claude, claude), (.codex, codex)] {
+            let launch = try ClaudeLaunch.prepare(kind, folder: folder.url, session: .continueLast, environment: ["PATH": folder.url.path]).get()
+            #expect(launch.executable.path == program.path)
+            #expect(launch.kind == kind && launch.folder == folder.url)
+        }
     }
 
     @Test func claudePathWins() throws {
@@ -40,19 +37,19 @@ struct ClaudeLaunchTests {
         let onPath = try folder.executable("path/claude")
         let environment = ["PATH": onPath.deletingLastPathComponent().path]
 
-        let chosen = ClaudeLaunch.prepare(folder: folder.url, session: .continueLast, environment: environment, claudePath: claude.path)
+        let chosen = ClaudeLaunch.prepare(.claude, folder: folder.url, session: .continueLast, environment: environment, executablePath: claude.path)
         #expect(try chosen.get().executable.path == claude.path)
 
         let plain = folder.url.appendingPathComponent("plain")
         try "text".write(to: plain, atomically: true, encoding: .utf8)
-        #expect(ClaudeLaunch.prepare(folder: folder.url, session: .continueLast, environment: environment, claudePath: plain.path) == .failure(.notFound))
+        #expect(ClaudeLaunch.prepare(.claude, folder: folder.url, session: .continueLast, environment: environment, executablePath: plain.path) == .failure(.notFound))
     }
 
     @Test func claudePathExpandsATilde() throws {
         let folder = try TemporaryFolder()
         let claude = try folder.executable("tools/claude")
-        let launch = ClaudeLaunch.prepare(folder: folder.url, session: .continueLast, environment: ["HOME": folder.url.path],
-                                          claudePath: "~/tools/claude")
+        let launch = ClaudeLaunch.prepare(.claude, folder: folder.url, session: .continueLast, environment: ["HOME": folder.url.path],
+                                          executablePath: "~/tools/claude")
         #expect(try launch.get().executable.path == claude.path)
     }
 
