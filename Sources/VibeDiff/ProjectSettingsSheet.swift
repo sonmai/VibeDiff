@@ -5,8 +5,8 @@ import VibeDiffCore
 final class ProjectSettingsSheet: NSViewController, NSTextFieldDelegate {
     private(set) var linear: LinearSettings
     private let name: String
-    /// What Send to Claude begins with unless the user says otherwise.
-    private let usualCommand: String?
+    /// What Send to Chat begins with unless the user says otherwise.
+    private let usualCommands: [AgentKind: String]
     private let isConnected: Bool
     private let load: () async throws -> [LinearProject]
     var onLinear: (LinearSettings) -> Void = { _ in }
@@ -16,6 +16,7 @@ final class ProjectSettingsSheet: NSViewController, NSTextFieldDelegate {
     let linearSwitch = NSSwitch()
     let projectsField = SelectField("square.stack.3d.up", label: "Projects of Linear")
     let commandField = NSTextField()
+    let codexCommandField = NSTextField()
     let connectButton = PillButton("Connect Linear\u{2026}")
     let doneButton = PillButton("Done")
     private let note = NSTextField(wrappingLabelWithString: "")
@@ -28,8 +29,8 @@ final class ProjectSettingsSheet: NSViewController, NSTextFieldDelegate {
     private var problem: String?
     private var task: Task<Void, Never>?
 
-    init(name: String, linear: LinearSettings, usualCommand: String?, isConnected: Bool, load: @escaping () async throws -> [LinearProject]) {
-        (self.name, self.linear, self.usualCommand, self.isConnected, self.load) = (name, linear, usualCommand, isConnected, load)
+    init(name: String, linear: LinearSettings, usualCommands: [AgentKind: String], isConnected: Bool, load: @escaping () async throws -> [LinearProject]) {
+        (self.name, self.linear, self.usualCommands, self.isConnected, self.load) = (name, linear, usualCommands, isConnected, load)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -56,14 +57,18 @@ final class ProjectSettingsSheet: NSViewController, NSTextFieldDelegate {
         note.font = .systemFont(ofSize: 12)
         note.textColor = .secondaryLabelColor
         projectsBox = Self.column([Self.label("Issues of these projects in Linear"), projectsField, note], spacing: 5)
-        commandField.placeholderString = "No command"
-        commandField.stringValue = linear.command ?? usualCommand ?? ""
-        commandField.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        commandField.bezelStyle = .roundedBezel
-        commandField.controlSize = .large
-        commandField.setAccessibilityLabel("Command for Send to Claude")
-        commandField.delegate = self
-        commandBox = Self.column([Self.label("Send to Claude begins with"), commandField, Self.note("A skill or command of Claude Code. It gets the number and the title of the issue. Without one, Claude gets the description too.")], spacing: 5)
+        let claudeLabel = "Send to Chat begins with, in Claude Code", codexLabel = "Send to Chat begins with, in Codex"
+        for (field, kind, label) in [(commandField, AgentKind.claude, claudeLabel), (codexCommandField, .codex, codexLabel)] {
+            field.placeholderString = "No command"
+            field.stringValue = linear.command(for: kind) ?? usualCommands[kind] ?? ""
+            field.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+            field.bezelStyle = .roundedBezel
+            field.controlSize = .large
+            field.setAccessibilityLabel(label)
+            field.delegate = self
+        }
+        commandBox = Self.column([Self.label(claudeLabel), commandField, Self.label(codexLabel), codexCommandField,
+                                  Self.note("A skill or command of yours, such as /name in Claude Code or $name in Codex. It gets the number and the title of the issue. Without one, the description goes in too.")], spacing: 5)
         let connectRow = NSStackView(views: [connectButton, NSView()])
         connectBox = Self.column([Self.note("Linear is not connected yet. One API key is enough for all projects."), connectRow], spacing: 8)
 
@@ -221,8 +226,11 @@ final class ProjectSettingsSheet: NSViewController, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_ notification: Notification) {
-        let typed = commandField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        linear.command = typed == usualCommand ?? "" ? nil : typed
+        guard let field = notification.object as? NSTextField else { return }
+        let kind: AgentKind = field === codexCommandField ? .codex : .claude
+        let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let command = typed == usualCommands[kind] ?? "" ? nil : typed
+        if kind == .codex { linear.commandCodex = command } else { linear.command = command }
         onLinear(linear)
     }
 
@@ -242,7 +250,9 @@ extension ProjectWindowController {
 
     @objc func showProjectSettings(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return NSSound.beep() }
-        let content = ProjectSettingsSheet(name: model.repositoryName, linear: project.linear, usualCommand: knownIssueCommand, isConnected: linear.isConnected) { [linear] in try await linear.projects() }
+        var usualCommands: [AgentKind: String] = [:]
+        for kind in AgentKind.allCases { usualCommands[kind] = knownIssueCommand(for: kind) }
+        let content = ProjectSettingsSheet(name: model.repositoryName, linear: project.linear, usualCommands: usualCommands, isConnected: linear.isConnected) { [linear] in try await linear.projects() }
         let sheet = NSWindow(contentViewController: content)
         sheet.styleMask = [.titled]
         sheet.appearance = window.appearance

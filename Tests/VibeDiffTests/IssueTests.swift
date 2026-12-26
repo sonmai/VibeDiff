@@ -18,8 +18,8 @@ struct IssueTests {
         return fake
     }
 
-    /// `isConnected`: with a key in a keychain of the test.
-    private func open(_ fake: FakeGitHub, _ folder: TemporaryFolder, isConnected: Bool = true) async throws -> (WindowFixture, ProjectWindowController, KeychainToken) {
+    /// `isConnected`: with a key in a keychain of the test. `standIns`: the chats run stand-ins installed there.
+    private func open(_ fake: FakeGitHub, _ folder: TemporaryFolder, isConnected: Bool = true, standIns: TemporaryFolder? = nil) async throws -> (WindowFixture, ProjectWindowController, KeychainToken) {
         let fixture = WindowFixture(), file = folder.url.appendingPathComponent("test.keychain-db").path
         try makeKeychain(file)
         let store = KeychainToken(name: "VibeDiff test", keychain: file)
@@ -31,7 +31,8 @@ struct IssueTests {
         let linear = LinearMonitor(key: store, storage: fixture.storage, pauses: .init(list: .milliseconds(100), open: .milliseconds(100)), isActive: { true }) {
             LinearClient(key: $0, environment: fake.environment, executable: fake.executable)
         }
-        let controller = fixture.open(command: nil, linear: linear)
+        let chat = try standIns.map { try standInLauncher(FakeClaude(), FakeCodex(), in: $0.url, root: fixture.folder) } ?? WindowFixture.noClaude
+        let controller = fixture.open(command: nil, chat: chat, linear: linear)
         #expect(await waitUntil { controller.model.hasList && controller.model.loaded != nil })
         controller.setLinear(.init(isShown: true))
         return (fixture, controller, store)
@@ -72,8 +73,11 @@ struct IssueTests {
     }
 
     @Test func anIssueIsReadChangedAndSentToClaude() async throws {
-        let fake = try fake(), folder = try TemporaryFolder(), (fixture, controller, _) = try await open(fake, folder)
+        let fake = try fake(), folder = try TemporaryFolder(), standIns = try TemporaryFolder()
+        let (fixture, controller, _) = try await open(fake, folder, standIns: standIns)
         defer { fixture.tearDown() }
+        try fake.answerHTTP("projects(first", FakeLinear.projects(["Menu"]))
+        fixture.write(".agents/skills/linear-task/SKILL.md", "")
         #expect(controller.linear.inbox == nil && fake.calls.isEmpty)
         controller.showIssues(nil)
         let list = controller.sidebar.issues
@@ -101,6 +105,27 @@ struct IssueTests {
         let chat = controller.chat
         click(issue.claudeButton)
         #expect(controller.isOnIssues && controller.chat === chat && !controller.split.sideItem.isCollapsed && controller.focusedArea == .chat)
+        // The skill is Codex's, so Claude Code gets the description.
+        #expect(await waitUntil { StandIn.input(in: standIns.url).hasPrefix("\u{1B}[200~Linear issue TEA-7") })
+
+        let codex = standIns.url.appendingPathComponent("codex"), command = pasted("$linear-task TEA-7: Count cups")
+        controller.rightPane.newChat(.codex)
+        click(issue.claudeButton)
+        #expect(await waitUntil { StandIn.input(in: codex) == command })
+
+        controller.showProjectSettings(nil)
+        let sheet = try #require(controller.window?.attachedSheet), settings = try #require(sheet.contentViewController as? ProjectSettingsSheet)
+        #expect(settings.codexCommandField.stringValue == "$linear-task")
+        settings.codexCommandField.stringValue = ""
+        settings.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: settings.codexCommandField))
+        #expect(ProjectStore(storage: fixture.storage, path: controller.project.path).linear.commandCodex == "")
+        click(settings.doneButton)
+        #expect(await waitUntil { controller.window?.attachedSheet == nil })
+        click(issue.claudeButton)
+        #expect(await waitUntil {
+            let input = StandIn.input(in: codex)
+            return input.hasPrefix(command + "\u{1B}[200~Linear issue TEA-7") && input.contains("Counts the **cups**.") && input.hasSuffix("\u{1B}[201~")
+        })
     }
 
     @Test func aBranchForAnIssue() async throws {
@@ -136,6 +161,14 @@ struct IssueTests {
         #expect(settings.projectsField.title == "Menu and Coupons" && list.shown.map(\.isCurrent) == [false, true, true])
         list.onChoose(list.shown[0])
         #expect(settings.dropdown == nil && controller.project.linear.projects.isEmpty && controller.sidebar.issues.rows.count == 4)
+        func type(_ text: String) -> LinearSettings {
+            settings.codexCommandField.stringValue = text
+            settings.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: settings.codexCommandField))
+            return ProjectStore(storage: fixture.storage, path: controller.project.path).linear
+        }
+        let own = type("$mine")
+        #expect(own.commandCodex == "$mine" && own.command == nil)
+        #expect(type("").commandCodex == nil)
         settings.linearSwitch.performClick(nil)
         #expect(controller.isInProject && !controller.showsIssues && controller.strip.buttons[.issues]?.isHidden == true && ProjectStore(storage: fixture.storage, path: controller.project.path).linear == LinearSettings())
         click(settings.doneButton)

@@ -1,3 +1,5 @@
+import Foundation
+
 /// The command line program that a chat runs.
 public enum AgentKind: String, CaseIterable, Sendable {
     case claude, codex
@@ -52,6 +54,20 @@ public enum AgentKind: String, CaseIterable, Sendable {
             name = String(rest[..<end.lowerBound])
         }
         return name.isEmpty ? nil : name
+    }
+
+    /// `/linear-task` or `$linear-task` when this kind knows a skill of that name.
+    public func issueCommand(home: String, root: String?, configFolder: String?) -> String? {
+        let name = "linear-task"
+        switch self {
+        case .claude:
+            let folders = [configFolder ?? home + "/.claude", root.map { $0 + "/.claude" }].compactMap(\.self)
+            return folders.contains { ClaudeAccount.skills(in: $0).contains(name) } ? "/" + name : nil
+        case .codex:
+            // Not `ClaudeAccount.skills(in:)`: it also counts commands, which Codex does not read.
+            let folders = [home, root].compactMap(\.self)
+            return folders.contains { FileManager.default.fileExists(atPath: "\($0)/.agents/skills/\(name)/SKILL.md") } ? "$" + name : nil
+        }
     }
 
     public func arguments(for session: ClaudeLaunch.Session) -> [String] {
