@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "Quit Jervis?"
         alert.informativeText = busy > 0
-            ? "Claude, a command or a script is still working in \(busy) \(busy == 1 ? "window" : "windows"). Quitting stops it."
+            ? "A chat, a command or a script is still working in \(busy) \(busy == 1 ? "window" : "windows"). Quitting stops it."
             : controllers.isEmpty ? "" : "\(controllers.count == 1 ? "The open window comes" : "The \(controllers.count) open windows come") back the next time."
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")

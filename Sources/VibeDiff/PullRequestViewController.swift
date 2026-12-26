@@ -24,7 +24,7 @@ final class PullRequestViewController: NSViewController {
     let stateBar = NSStackView()
     let overviewButton = PillButton("Overview")
     let diffButton = PillButton("Diff")
-    let reviewButton = PillButton("Review"), claudeButton = PillButton("Send to Claude")
+    let reviewButton = PillButton("Review"), claudeButton = PillButton("Send to Chat")
     /// What the repository does usually, with what else it allows behind the arrow.
     let mergeButton = PillButton("Merge")
     private let modeSlot = NSStackView()

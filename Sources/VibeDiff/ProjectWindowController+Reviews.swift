@@ -104,7 +104,7 @@ extension ProjectWindowController {
             guard let view else { return nil }
             return MenuAction.menu([
                 MenuAction("Copy", isEnabled: view.hasSelection) { view.copy(nil) },
-                MenuAction("Send Selection to Claude", isEnabled: view.selectedCode != nil) { view.onSendSelection?() },
+                MenuAction("Send Selection to Chat", isEnabled: view.selectedCode != nil) { view.onSendSelection?() },
                 MenuAction("Comment on Selection\u{2026}", isEnabled: view.selectionToComment != nil) {
                     if let spot = view.selectionToComment { self?.openThread(at: spot.key, area: spot.area) }
                 },

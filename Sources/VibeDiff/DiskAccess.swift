@@ -16,7 +16,7 @@ enum DiskAccess {
         alert.messageText = isGranted ? "Jervis has Full Disk Access" : "Open projects without being asked"
         alert.informativeText = isGranted
             ? "macOS does not ask about folders. You can take it back in System Settings."
-            : "macOS asks before an app reads your Desktop, Documents or another protected folder. Turn on Jervis under Full Disk Access, and it asks no more. The terminals, the scripts and Claude Code inside Jervis then have this access too.\n\nmacOS asks to open Jervis again afterwards."
+            : "macOS asks before an app reads your Desktop, Documents or another protected folder. Turn on Jervis under Full Disk Access, and it asks no more. The terminals, the scripts and the chats inside Jervis then have this access too.\n\nmacOS asks to open Jervis again afterwards."
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(settings) }

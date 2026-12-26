@@ -77,10 +77,10 @@ struct SendToClaudeTests {
         probe.controller.split.sideItem.isCollapsed = true
         probe.controller.showChanges(nil)
         func add(_ path: String) throws {
-            let item = try #require(list.onMenu(TreeRow(id: path, name: path))?.items.first { $0.title == "Add to Claude" })
+            let item = try #require(list.onMenu(TreeRow(id: path, name: path))?.items.first { $0.title == "Add to Chat" })
             (item.representedObject as? MenuAction)?.choose(nil)
         }
-        #expect(list.onMenu(TreeRow(id: "src/", name: "src", kind: .folder(isOpen: true)))?.items.first { $0.title == "Add to Claude" }?.isEnabled == false)
+        #expect(list.onMenu(TreeRow(id: "src/", name: "src", kind: .folder(isOpen: true)))?.items.first { $0.title == "Add to Chat" }?.isEnabled == false)
         try add("src/b.ts")
         try add("a.ts")
         // The list keeps the keyboard for the next one.

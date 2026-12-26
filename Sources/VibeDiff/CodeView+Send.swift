@@ -15,7 +15,7 @@ final class SelectionButton: NSButton {
 
     init() {
         super.init(frame: .zero)
-        title = "Send to Claude"
+        title = "Send to Chat"
         font = .systemFont(ofSize: 13, weight: .semibold)
         image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil)
         symbolConfiguration = .init(pointSize: 12, weight: .medium)

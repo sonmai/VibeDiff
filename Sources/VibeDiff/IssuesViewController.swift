@@ -84,7 +84,7 @@ final class IssuesViewController: NSViewController, SidebarList {
         }
         frame.note = new.isEmpty ? nil : problem.map { "Not up to date. " + $0.text }
         frame.messageLabel.isHidden = !new.isEmpty
-        frame.messageLabel.stringValue = !isConnected ? "Your issues in Linear, beside the code.\n\nStart a branch for one, send it to Claude, change its state or comment on it."
+        frame.messageLabel.stringValue = !isConnected ? "Your issues in Linear, beside the code.\n\nStart a branch for one, send it to a chat, change its state or comment on it."
             : problem?.text ?? (inbox == nil ? "Loading\u{2026}" : names.map { "No open issue of \($0) is assigned to you." } ?? "No open issue is assigned to you.")
         frame.actionButton.title = !isConnected ? "Connect Linear\u{2026}" : problem == .notLoggedIn ? "New API Key\u{2026}" : "Try Again"
         frame.actionButton.isHidden = !new.isEmpty || isConnected && problem == nil

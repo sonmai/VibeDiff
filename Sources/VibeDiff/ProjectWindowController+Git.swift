@@ -414,7 +414,7 @@ extension ProjectWindowController {
         case .stopped(let count):
             showSidebar(.changes)
             report("\(count) \(count == 1 ? "file is" : "files are") in conflict",
-                   "Marked ! in Changes. Resolve \(count == 1 ? "it" : "them") with Claude or in the terminal. Then click \u{201C}\(model.operation?.title ?? "Merging")\u{201D} at the top of the window and choose Continue, or Abort to go back.")
+                   "Marked ! in Changes. Resolve \(count == 1 ? "it" : "them") in a chat or in the terminal. Then click \u{201C}\(model.operation?.title ?? "Merging")\u{201D} at the top of the window and choose Continue, or Abort to go back.")
         }
     }
 

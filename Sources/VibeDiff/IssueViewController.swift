@@ -12,7 +12,7 @@ final class IssueViewController: NSViewController {
     private var shownState: State?
 
     let stateBar = NSStackView()
-    let branchButton = PillButton("Create Branch\u{2026}"), claudeButton = PillButton("Send to Claude")
+    let branchButton = PillButton("Create Branch\u{2026}"), claudeButton = PillButton("Send to Chat")
     private let titleField = TextBlock(NSAttributedString())
     private let author = NSStackView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")

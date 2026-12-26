@@ -79,7 +79,7 @@ extension ProjectWindowController {
         ]
         return MenuAction.menu(run + sides + [
             MenuAction("Open", isEnabled: isSingleFile) { [weak self] in self?.openFile(first.id, line: nil) },
-            MenuAction("Add to Claude", isEnabled: !leaves.isEmpty) { [weak self] in leaves.forEach { self?.addToClaude($0.id) } },
+            MenuAction("Add to Chat", isEnabled: !leaves.isEmpty) { [weak self] in leaves.forEach { self?.addToClaude($0.id) } },
             .separator,
             MenuAction("Git Add", isEnabled: isFree && !addable.isEmpty) { [weak self] in self?.add(addable) },
             MenuAction("Revert\u{2026}", isEnabled: isFree && model.operation == nil && !changed.isEmpty) { [weak self] in self?.askToRevert(paths, listsAll: false) },

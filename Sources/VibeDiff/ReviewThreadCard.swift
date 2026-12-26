@@ -298,7 +298,7 @@ final class ThreadCard: NSView {
         label.setContentHuggingPriority(NSLayoutConstraint.Priority(251), for: .horizontal)
         let space = NSView()
         space.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        let claude = IconButton("paperplane", "Send to Claude", size: 24, pointSize: 12), open = IconButton("doc.text.magnifyingglass", "Show in the Diff", size: 24, pointSize: 12)
+        let claude = IconButton("paperplane", "Send to Chat", size: 24, pointSize: 12), open = IconButton("doc.text.magnifyingglass", "Show in the Diff", size: 24, pointSize: 12)
         let toggle = IconButton(isOpen ? "chevron.up" : "chevron.down", isOpen ? "Close" : "Open", size: 24, pointSize: 11)
         for (button, action) in [(claude, #selector(sendToClaude(_:))), (open, #selector(openCode(_:))), (toggle, #selector(toggle(_:)))] {
             button.target = self
