@@ -75,7 +75,7 @@ public struct LinearClient: Sendable {
         // An answer can have errors with status 200 as well.
         if let problem = Self.problem(code, answer.output) { throw problem }
         do { return try BitbucketAnswer.decoder.decode(Answer<T>.self, from: answer.output).data } catch {
-            throw LinearProblem.failed("Linear gave an answer that VibeDiff cannot read. (\(error))")
+            throw LinearProblem.failed("Linear gave an answer that Jervis cannot read. (\(error))")
         }
     }
 

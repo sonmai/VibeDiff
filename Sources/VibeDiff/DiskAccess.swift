@@ -13,10 +13,10 @@ enum DiskAccess {
 
     static func ask() {
         let alert = NSAlert(), isGranted = isGranted
-        alert.messageText = isGranted ? "VibeDiff has Full Disk Access" : "Open projects without being asked"
+        alert.messageText = isGranted ? "Jervis has Full Disk Access" : "Open projects without being asked"
         alert.informativeText = isGranted
             ? "macOS does not ask about folders. You can take it back in System Settings."
-            : "macOS asks before an app reads your Desktop, Documents or another protected folder. Turn on VibeDiff under Full Disk Access, and it asks no more. The terminals, the scripts and Claude Code inside VibeDiff then have this access too.\n\nmacOS asks to open VibeDiff again afterwards."
+            : "macOS asks before an app reads your Desktop, Documents or another protected folder. Turn on Jervis under Full Disk Access, and it asks no more. The terminals, the scripts and Claude Code inside Jervis then have this access too.\n\nmacOS asks to open Jervis again afterwards."
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(settings) }

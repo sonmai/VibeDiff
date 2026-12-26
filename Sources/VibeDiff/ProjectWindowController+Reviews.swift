@@ -227,7 +227,7 @@ extension ProjectWindowController {
 
     private func askAndMerge(_ pull: PullRequestDetails, by method: MergeMethod, from review: PullRequestViewController) {
         var detail = "\u{201C}\(pull.summary.title)\u{201D}\nfrom \(pull.headBranch) into \(pull.baseBranch) of \(pull.id.repository), at commit \(pull.headCommit.prefix(7)).\n\n"
-        detail += method.meaning(into: pull.baseBranch) + " VibeDiff cannot undo it."
+        detail += method.meaning(into: pull.baseBranch) + " Jervis cannot undo it."
         if pull.headCommit != review.seenCommit { detail += "\n\nNew commits were pushed since you opened it." }
         if pull.checks.contains(where: { $0.state == .failed }) { detail += "\n\nSome checks failed." } else if pull.checks.contains(where: { $0.state == .running }) { detail += "\n\nSome checks are still running." }
         ask("\(method.title) \(pull.id.label)?", detail, button: method.title) { window in

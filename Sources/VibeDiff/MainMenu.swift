@@ -39,18 +39,18 @@ enum MainMenu {
     }
 
     private static func appMenu() -> NSMenu {
-        let menu = NSMenu(title: "VibeDiff")
-        menu.addItem(item("About VibeDiff", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        let menu = NSMenu(title: "Jervis")
+        menu.addItem(item("About Jervis", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Keyboard Shortcuts\u{2026}", #selector(AppDelegate.showShortcuts(_:)), ","))
         menu.addItem(item("Project Settings\u{2026}", #selector(ProjectWindowController.showProjectSettings(_:))))
         menu.addItem(item("Full Disk Access\u{2026}", #selector(AppDelegate.askForDiskAccess(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Hide VibeDiff", #selector(NSApplication.hide(_:)), "h"))
+        menu.addItem(item("Hide Jervis", #selector(NSApplication.hide(_:)), "h"))
         menu.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         menu.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Quit VibeDiff", #selector(NSApplication.terminate(_:)), "q"))
+        menu.addItem(item("Quit Jervis", #selector(NSApplication.terminate(_:)), "q"))
         return menu
     }
 
@@ -210,7 +210,7 @@ enum MainMenu {
         menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Welcome to VibeDiff", #selector(AppDelegate.showWelcome(_:)), "!", [.command, .shift]))
+        menu.addItem(item("Welcome to Jervis", #selector(AppDelegate.showWelcome(_:)), "!", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))))
         return menu

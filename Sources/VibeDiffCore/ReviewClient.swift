@@ -24,7 +24,7 @@ public enum ReviewProblem: Error, Equatable, Sendable {
         switch self {
         case .notInstalled(.gitLab): "The GitLab CLI was not found. Install it with \u{201C}brew install glab\u{201D}, or check that your shell's PATH includes it."
         case .notInstalled: "The GitHub CLI was not found. Install it with \u{201C}brew install gh\u{201D}, or check that your shell's PATH includes it."
-        case .notLoggedIn(.bitbucket): "VibeDiff has no valid token for Bitbucket."
+        case .notLoggedIn(.bitbucket): "Jervis has no valid token for Bitbucket."
         case .notLoggedIn(let service): "The \(service.name) CLI is not logged in."
         case .offline(let service): "\(service.name) cannot be reached."
         case .failed(let reason): reason

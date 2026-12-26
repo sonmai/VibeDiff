@@ -154,7 +154,7 @@ public struct BitbucketClient: ReviewClient {
     private func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
         let output = try await run(path)
         do { return try BitbucketAnswer.decoder.decode(T.self, from: output) } catch {
-            throw ReviewProblem.failed("Bitbucket gave an answer that VibeDiff cannot read. (\(error))")
+            throw ReviewProblem.failed("Bitbucket gave an answer that Jervis cannot read. (\(error))")
         }
     }
 

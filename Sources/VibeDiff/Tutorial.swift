@@ -58,7 +58,7 @@ import VibeDiffCore
               keys: [.init("Terminal", #selector(Window.toggleTerminal(_:)))], area: { area(of: $0.strip.terminalButton) }),
         .init(title: "Project settings", text: "What belongs to this project only. Turn on Linear here to have your issues beside the code, and choose which projects of Linear they come from.",
               area: { area(of: $0.settingsButton) }),
-        .init(title: "That was all", text: "Click here to see this again. All shortcuts are in VibeDiff \u{203A} Keyboard Shortcuts.", area: { area(of: $0.helpButton) }),
+        .init(title: "That was all", text: "Click here to see this again. All shortcuts are in Jervis \u{203A} Keyboard Shortcuts.", area: { area(of: $0.helpButton) }),
     ]
 
     static func area(of view: NSView?) -> NSRect? {

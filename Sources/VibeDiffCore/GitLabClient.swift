@@ -153,7 +153,7 @@ public struct GitLabClient: ReviewClient {
             guard let data = answer.data else { throw ReviewProblem.failed(answer.errors?.first?.message ?? "GitLab gave no answer.") }
             return data
         } catch let error as DecodingError {
-            throw ReviewProblem.failed("GitLab gave an answer that VibeDiff cannot read. (\(error))")
+            throw ReviewProblem.failed("GitLab gave an answer that Jervis cannot read. (\(error))")
         }
     }
 

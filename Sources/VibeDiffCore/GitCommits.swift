@@ -62,7 +62,7 @@ extension GitClient {
         guard let remote = remotes.filter({ branch.name.hasPrefix($0 + "/") }).max(by: { $0.count < $1.count }) else { throw Self.noRemote }
         let name = String(branch.name.dropFirst(remote.count + 1)), reference = "refs/heads/" + name
         let main = Self.text(try await run(["symbolic-ref", "-q", "refs/remotes/\(remote)/HEAD"], allowedExitCodes: [0, 1]))
-        guard !["main", "master"].contains(name.lowercased()), main != branch.reference else { throw GitError(message: "\u{201C}\(name)\u{201D} is the main branch of \(remote). VibeDiff never deletes it.") }
+        guard !["main", "master"].contains(name.lowercased()), main != branch.reference else { throw GitError(message: "\u{201C}\(name)\u{201D} is the main branch of \(remote). Jervis never deletes it.") }
         try await change(["push", "--force-with-lease=\(reference):\(commit)", remote, ":" + reference], environment: environment, stopper: stopper)
     }
 

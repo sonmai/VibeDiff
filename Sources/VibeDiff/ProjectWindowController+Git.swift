@@ -302,7 +302,7 @@ extension ProjectWindowController {
                 controller.report("Nothing to push", "\(target) has \(Self.commits(plan.behind)) that \(plan.branch) does not have. Pull to get them.")
             case .protected:
                 controller.report("\(target) has other commits",
-                                  "It has \(Self.commits(plan.behind)) that \(plan.branch) does not have. Pull first, then push.\n\nVibeDiff never force pushes to this branch.")
+                                  "It has \(Self.commits(plan.behind)) that \(plan.branch) does not have. Pull first, then push.\n\nJervis never force pushes to this branch.")
             case .create, .push, .force: controller.askAndPush(plan, to: target, in: place)
             }
         }

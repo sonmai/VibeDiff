@@ -15,7 +15,7 @@ extension ProjectWindowController {
         read:pullrequest:bitbucket
         write:pullrequest:bitbucket
 
-        VibeDiff keeps it in your keychain and sends it only to Bitbucket.
+        Jervis keeps it in your keychain and sends it only to Bitbucket.
         """, name: "API token", link: "Create a Token on atlassian.com\u{2026}", page: Self.tokenPage, button: "Log In") { $0.save($1, in: store) }
     }
 
