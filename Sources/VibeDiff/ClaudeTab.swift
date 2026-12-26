@@ -65,7 +65,10 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         root.onAppearanceChange = { [weak self] in self?.applyColors() }
         host.wantsLayer = true
 
-        barLabel.lineBreakMode = .byTruncatingTail
+        barLabel.lineBreakMode = .byWordWrapping
+        barLabel.maximumNumberOfLines = 4
+        barLabel.cell?.wraps = true
+        barLabel.cell?.isScrollable = false
         barLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         barLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let again = NSButton(title: "Start Again", target: self, action: #selector(startAgain(_:)))
@@ -166,7 +169,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
                 start.process = ProcessRecord(terminalView.process.shellPid)
                 problem = nil
             case .failure:
-                fail("\(kind.displayName) was not found. Install it, or check that your shell\u{2019}s PATH includes it.")
+                let other = kind.other
+                fail("\(kind.displayName) was not found. Install it, or check that your shell\u{2019}s PATH includes it. For \(other.displayName), choose \(other.newChatTitle) in the File menu.")
             }
             onChange?()
         }

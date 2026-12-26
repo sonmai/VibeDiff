@@ -387,7 +387,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         // Changes never lists files that git does not know.
         model.showsUnversioned = false
         self.accounts = accounts
-        rightPane = RightPaneViewController { kind in ClaudeTab(kind: kind, account: accounts.chosen(for: project), launcher: launcher) }
+        rightPane = RightPaneViewController(lastKind: { project.agent }) { kind in ClaudeTab(kind: kind, account: accounts.chosen(for: project), launcher: launcher) }
+        rightPane.onOpenedByUser = { project.agent = $0 }
         searchPanel = SearchPanel { [weak model] text, options, limit in try await model?.search(text, options: options, limit: limit) ?? [] }
         finder = FileFinder { [weak model] in
             guard let model else { throw CancellationError() }
@@ -555,9 +556,13 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         showSidePane(sender)
     }
 
-    @objc func newChat(_ sender: Any?) {
+    @objc func newChat(_ sender: Any?) { openChat(project.agent, sender) }
+    @objc func newClaudeChat(_ sender: Any?) { openChat(.claude, sender) }
+    @objc func newCodexChat(_ sender: Any?) { openChat(.codex, sender) }
+
+    private func openChat(_ kind: AgentKind, _ sender: Any?) {
         // Behind a hidden pane there may be one that was never started; before the pane opens, or that one starts as well.
-        if !split.sideItem.isCollapsed || chat.hasStarted { rightPane.newChat() }
+        if !split.sideItem.isCollapsed || chat.hasStarted { rightPane.newChat(kind) } else { rightPane.reuseShown(as: kind) }
         showSidePane(sender)
     }
 

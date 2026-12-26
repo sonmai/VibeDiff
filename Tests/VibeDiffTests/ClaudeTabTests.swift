@@ -553,12 +553,25 @@ struct ClaudeTabTests {
         #expect(probe.chat.conversationTitle == "Fix the coupon" && told == 0)
     }
 
-    @Test func withoutClaudeCodeTheTabSaysSo() async throws {
+    @Test(arguments: [AgentKind.claude, .codex])
+    func withoutClaudeCodeTheTabSaysSo(kind: AgentKind) async throws {
         let fixture = WindowFixture()
         defer { fixture.tearDown() }
         let controller = fixture.open(command: nil)
         controller.showSidePane(nil)
-        #expect(await waitUntil { controller.chat.problem?.hasPrefix("Claude Code was not found.") == true })
+        if kind == .codex { controller.rightPane.newChat(.codex) }
+        #expect(await waitUntil { controller.chat.problem?.hasPrefix("\(kind.displayName) was not found.") == true })
+        let message = try #require(controller.chat.problem)
+        #expect(message.contains(kind.other.newChatTitle))
+
+        // Readable as a whole in a pane of the usual width.
+        controller.window?.layoutIfNeeded()
+        #expect(abs(controller.rightPane.view.frame.width - MainSplitViewController.defaultSideWidth) < 2)
+        let label = try #require(find(NSTextField.self, in: controller.chat.view) { $0.stringValue == message })
+        let whole = NSTextField(wrappingLabelWithString: message)
+        whole.font = label.font
+        let needed = try #require(whole.cell).cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height
+        #expect(label.frame.height >= needed)
     }
 
     @Test func closingAChatHangsUpItsClaudeCode() async throws {

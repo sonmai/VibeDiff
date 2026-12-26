@@ -2,15 +2,18 @@ import AppKit
 import Foundation
 import Testing
 import VibeDiffCore
+import VibeDiffTestSupport
 @testable import VibeDiff
 
 @MainActor
 final class LaunchCounter {
     var count = 0
+    var kinds: [AgentKind] = []
 
     var launcher: ClaudeLaunch.Launcher {
-        { [self] _, _ in
+        { [self] kind, _ in
             count += 1
+            kinds.append(kind)
             return .failure(.notFound)
         }
     }
@@ -105,6 +108,109 @@ struct RightPaneTests {
         // The last one makes room for a new chat.
         #expect(pane.chats.count == 1 && bar.tabs.count == 1)
         #expect(await waitUntil { launches.count == 4 })
+    }
+
+    @Test func aNewChatIsOfTheKindOpenedLast() {
+        let fixture = WindowFixture()
+        defer { fixture.tearDown() }
+        let controller = fixture.open(command: nil)
+        let pane = controller.rightPane, bar = pane.bar
+        let keyboard = Keyboard(controller)
+        #expect(controller.chat.kind == .claude)
+        controller.newCodexChat(nil)
+        // The remembered kind counts, not that of the shown tab.
+        bar.tabs[0].onChoose()
+        keyboard.press("t", code: 17, .command)
+        #expect(pane.chats.count == 3 && controller.chat.kind == .codex)
+        bar.tabs[0].onChoose()
+        click(bar.addButton)
+        #expect(pane.chats.count == 4 && controller.chat.kind == .codex)
+
+        #expect(fixture.open(command: nil).chat.kind == .codex)
+        controller.newClaudeChat(nil)
+        #expect(controller.chat.kind == .claude && fixture.open(command: nil).chat.kind == .claude)
+    }
+
+    @Test func theKindOutlivesTheApp() throws {
+        let folder = try TemporaryFolder(), file = folder.url.appendingPathComponent("settings.db")
+        do {
+            let project = ProjectStore(storage: try SettingsDatabase(at: file), path: "/shop")
+            project.agent = .codex
+        }
+        #expect(ProjectStore(storage: try SettingsDatabase(at: file), path: "/shop").agent == .codex)
+    }
+
+    @Test func onlyWhatTheUserOpensIsRemembered() async throws {
+        let fixture = WindowFixture()
+        defer { fixture.tearDown() }
+        let launches = LaunchCounter()
+        let controller = fixture.open(command: nil, chat: launches.launcher)
+        let pane = controller.rightPane, bar = pane.bar
+        controller.newCodexChat(nil)
+        click(bar.tabs[1].closeButton)
+        click(bar.tabs[0].closeButton)
+        #expect(pane.chats.map(\.kind) == [.claude] && controller.project.agent == .codex)
+
+        // Continue Last Conversation in a new tab is of the shown tab's kind.
+        for kind in AgentKind.allCases {
+            let shown = pane.newChat(kind)
+            pane.newChat(kind.other)
+            pane.show(shown)
+            #expect(await waitUntil { shown.hasStarted })
+            let count = pane.chats.count
+            controller.continueLastConversation(nil)
+            #expect(pane.chats.count == count + 1 && controller.chat.kind == kind && controller.project.agent == kind)
+        }
+
+        // An account change opens a Claude chat.
+        let claude = try #require(pane.chats.first { $0.kind == .claude })
+        pane.newChat(.codex)
+        pane.show(claude)
+        #expect(await waitUntil { claude.hasStarted })
+        #expect(controller.project.agent == .codex)
+        let count = pane.chats.count
+        controller.use(controller.accounts.add("Work"))
+        #expect(pane.chats.count == count + 1 && controller.project.agent == .claude)
+
+        let other = fixture.open(command: nil, chat: launches.launcher, subfolder: "other")
+        other.newCodexChat(nil)
+        other.newClaudeChat(nil)
+        click(other.rightPane.bar.tabs[2].closeButton)
+        click(other.rightPane.bar.tabs[0].closeButton)
+        let last = other.chat
+        click(other.rightPane.bar.tabs[0].closeButton)
+        #expect(other.chat !== last && other.rightPane.chats.map(\.kind) == [.codex] && other.project.agent == .claude)
+    }
+
+    @Test(arguments: [AgentKind.claude, .codex])
+    func aHiddenChatThatNeverStartedMakesWay(kind: AgentKind) async {
+        let fixture = WindowFixture()
+        defer { fixture.tearDown() }
+        WindowLayoutStore(storage: fixture.storage).sideCollapsed = true
+        let launches = LaunchCounter()
+        let controller = fixture.open(command: nil, chat: launches.launcher)
+        let first = controller.chat
+        if kind == .claude { controller.newClaudeChat(nil) } else { controller.newCodexChat(nil) }
+        #expect(controller.rightPane.chats.count == 1 && controller.chat.kind == kind)
+        #expect((controller.chat === first) == (kind == .claude) && controller.project.agent == kind)
+        #expect(await waitUntil { launches.kinds == [kind] })
+    }
+
+    @Test func theMenusOfferBothKinds() throws {
+        let fixture = WindowFixture()
+        defer { fixture.tearDown() }
+        let controller = fixture.open(command: nil)
+        let context = try #require(controller.rightPane.bar.addButton.menu)
+        #expect(context.items.map(\.title) == ["New Claude Chat", "New Codex Chat"])
+        context.performActionForItem(at: 1)
+        #expect(controller.rightPane.chats.count == 2 && controller.chat.kind == .codex)
+
+        let file = try #require(MainMenu.build(recent: NSMenu()).items.compactMap(\.submenu).first { $0.title == "File" })
+        let index = try #require(file.items.firstIndex { $0.title == "New Chat" })
+        let added = file.items[(index + 1)...(index + 2)]
+        #expect(added.map(\.title) == ["New Claude Chat", "New Codex Chat"])
+        #expect(added.map(\.action) == [#selector(ProjectWindowController.newClaudeChat(_:)), #selector(ProjectWindowController.newCodexChat(_:))])
+        #expect(added.allSatisfy { $0.keyEquivalent.isEmpty })
     }
 
     @Test func plusAndTheShownTabStayInSight() async throws {

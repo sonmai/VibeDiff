@@ -5,6 +5,9 @@ import VibeDiffCore
 final class RightPaneViewController: NSViewController {
     /// A Claude chat gets the project's account.
     private let makeChat: (AgentKind) -> ClaudeTab
+    private let lastKind: () -> AgentKind
+    /// Not told of the chats that the pane makes by itself.
+    var onOpenedByUser: (AgentKind) -> Void = { _ in }
     private(set) var chats: [ClaudeTab] = []
     private(set) var current: ClaudeTab
     /// A chat came, went or does something else.
@@ -16,23 +19,27 @@ final class RightPaneViewController: NSViewController {
     /// Set by the first start, so layout during the window's setup starts nothing.
     private var starts = false
 
-    init(makeChat: @escaping (AgentKind) -> ClaudeTab) {
+    init(lastKind: @escaping () -> AgentKind, makeChat: @escaping (AgentKind) -> ClaudeTab) {
+        self.lastKind = lastKind
         self.makeChat = makeChat
-        current = makeChat(.claude)
+        current = makeChat(lastKind())
         super.init(nibName: nil, bundle: nil)
         add(current)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private func add(_ chat: ClaudeTab) {
-        chats.append(chat)
+    private func add(_ chat: ClaudeTab, at index: Int? = nil) {
+        chats.insert(chat, at: index ?? chats.count)
         chat.onChange = { [weak self] in self?.showTabs() }
     }
 
     override func loadView() {
         let root = NSView()
         bar.onAdd = { [weak self] in self?.newChat() }
+        bar.addButton.menu = MenuAction.menu(AgentKind.allCases.map { kind in
+            MenuAction(kind.newChatTitle) { [weak self] in self?.newChat(kind) }
+        })
         bar.onChoose = { [weak self] id in
             guard let self, let chat = chats.first(where: { ObjectIdentifier($0) == id }) else { return }
             show(chat)
@@ -68,13 +75,28 @@ final class RightPaneViewController: NSViewController {
 
     /// A new chat next to the others, with the keyboard; or one that continues the project's last conversation.
     @discardableResult
-    func newChat(_ kind: AgentKind = .claude, continuingLast: Bool = false) -> ClaudeTab {
+    func newChat(_ kind: AgentKind? = nil, continuingLast: Bool = false) -> ClaudeTab {
+        let kind = kind ?? lastKind()
+        onOpenedByUser(kind)
         let chat = makeChat(kind)
         add(chat)
         if continuingLast { chat.continueLast() }
         show(chat)
         focus()
         return chat
+    }
+
+    /// Behind a hidden pane: the tab that never started becomes one of this kind.
+    func reuseShown(as kind: AgentKind) {
+        onOpenedByUser(kind)
+        let old = current
+        guard old.kind != kind, let index = chats.firstIndex(where: { $0 === old }) else { return }
+        chats.remove(at: index)
+        old.onChange = nil
+        ProcessTeardown.finishLater(old.shutdown())
+        add(makeChat(kind), at: index)
+        show(chats[index])
+        drop(old)
     }
 
     /// In the shown chat while it has not started, else in a new tab.

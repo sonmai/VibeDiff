@@ -92,6 +92,12 @@ struct ProjectStore {
         nonmutating set { storage.write(newValue == .gitHub ? nil : newValue.rawValue, key("reviewService")) }
     }
 
+    /// The kind of chat the user opened last.
+    var agent: AgentKind {
+        get { (storage.read(key("agent")) as? String).flatMap(AgentKind.init) ?? .claude }
+        nonmutating set { storage.write(newValue.rawValue, key("agent")) }
+    }
+
     /// The default account was chosen, which is more than that none was.
     static let defaultAccount = ""
 

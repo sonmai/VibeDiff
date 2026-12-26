@@ -68,6 +68,8 @@ enum MainMenu {
         // The plus of a keyboard where it needs Shift.
         menu.addItem(hidden(item("New Tab", #selector(ProjectWindowController.newTab(_:)), "+", [.command, .shift])))
         menu.addItem(item("New Chat", #selector(ProjectWindowController.newChat(_:)), "t"))
+        menu.addItem(item("New Claude Chat", #selector(ProjectWindowController.newClaudeChat(_:))))
+        menu.addItem(item("New Codex Chat", #selector(ProjectWindowController.newCodexChat(_:))))
         menu.addItem(item("New Terminal", #selector(ProjectWindowController.newTerminal(_:)), "T", [.command, .shift]))
         menu.addItem(item("Continue Last Conversation", #selector(ProjectWindowController.continueLastConversation(_:))))
         menu.addItem(item("Claude Account\u{2026}", #selector(ProjectWindowController.showAccounts(_:))))
