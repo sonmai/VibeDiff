@@ -233,10 +233,10 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private func firstOutputCame(of start: Start) {
         guard start === self.start else { return }
         terminalView?.setProcessOutputHandler(nil)
-        scheduleCheck(of: start)
+        checkLater(start)
     }
 
-    private func scheduleCheck(of start: Start) {
+    private func checkLater(_ start: Start) {
         guard isRunning else { return }
         scheduleCheck { [weak self] in self?.checkReadiness(of: start) }
     }
@@ -244,7 +244,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private func checkReadiness(of start: Start) {
         guard start === self.start, !start.hasBeenReady else { return }
         let isBlocked = start.records.contains { $0.state == .blocked }
-        guard AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: takesPastes) else { return scheduleCheck(of: start) }
+        guard AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: takesPastes) else { return checkLater(start) }
         start.hasBeenReady = true
         anyStartWasReady = true
         let texts = queue

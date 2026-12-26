@@ -23,7 +23,7 @@ extension ProcessRecord {
 }
 
 extension LiveProcesses {
-    /// By parent links, at any depth; not `pid` itself.
+    /// By parent links, at any depth; not `pid` itself. None for pid 1 or lower.
     public static func descendants(of pid: pid_t) -> [ProcessRecord] {
         var seen: Set<pid_t> = [pid]
         var parents = [pid]

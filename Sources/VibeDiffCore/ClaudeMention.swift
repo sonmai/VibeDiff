@@ -1,6 +1,6 @@
 import Foundation
 
-/// What VibeDiff puts in Claude Code's input for a file or for selected code: a mention of the file on disk, or the code itself.
+/// What a chat is given for a file, selected code, a pull request, a thread or an issue.
 public enum ClaudeMention {
     /// Characters of a selection that are pasted; Claude can read the rest.
     static let textLimit = 20_000

@@ -42,7 +42,7 @@ public struct ClaudeLaunch: Equatable, Sendable {
     }
 
     /// environment: the login environment, passed on unchanged.
-    /// executablePath: the user default under the kind's pathOverrideKey; when set it is used instead of a PATH lookup, and must be executable.
+    /// executablePath: when set, used instead of a PATH lookup.
     public static func prepare(_ kind: AgentKind, folder: URL, session: Session, environment: [String: String],
                                executablePath: String? = nil) -> Result<ClaudeLaunch, ClaudeLaunchError> {
         let executable: URL?
