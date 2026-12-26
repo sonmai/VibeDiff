@@ -4,7 +4,14 @@ public enum ClaudeLaunchError: Error, Equatable, Sendable { case notFound }
 
 /// Everything needed to start a chat's program in its own terminal window, in one folder.
 public struct ClaudeLaunch: Equatable, Sendable {
-    public enum Session: Equatable, Sendable { case new, continueLast }
+    public enum Session: Equatable, Sendable {
+        case new, continueLast
+
+        /// Without a ready start there is no conversation of this chat yet, and the last one in the folder is another.
+        public func startingAgain(anyStartWasReady: Bool) -> Session {
+            anyStartWasReady ? .continueLast : self
+        }
+    }
     public typealias Launcher = @MainActor (AgentKind, ClaudeLaunch.Session) async -> Result<ClaudeLaunch, ClaudeLaunchError>
 
     public let kind: AgentKind

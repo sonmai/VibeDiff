@@ -8,4 +8,14 @@ struct AgentInputTests {
         // By scalar: Swift takes "\r\n" for one character.
         #expect(Array(AgentInput.paste(text).unicodeScalars) == Array("\u{1B}[200~\(kept)\u{1B}[201~".unicodeScalars))
     }
+
+    @Test(arguments: [(true, false, true, true), (false, false, true, false), (true, true, true, false), (true, false, false, false)])
+    func aProgramIsReadyWhenNothingKeepsItFromAPaste(isRunning: Bool, isBlocked: Bool, takesPastes: Bool, isReady: Bool) {
+        #expect(AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: takesPastes) == isReady)
+    }
+
+    @Test(arguments: [(false, true, true, AgentInput.Send.queue), (true, true, true, .write), (true, false, true, .refuse), (true, true, false, .refuse)])
+    func aSendWaitsUntilAProgramIsReadyAndIsRefusedWhenItNoLongerIs(hasBeenReady: Bool, isRunning: Bool, takesPastes: Bool, send: AgentInput.Send) {
+        #expect(AgentInput.send(hasBeenReady: hasBeenReady, isRunning: isRunning, takesPastes: takesPastes) == send)
+    }
 }

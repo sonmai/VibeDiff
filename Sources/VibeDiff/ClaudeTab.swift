@@ -6,9 +6,19 @@ import VibeDiffCore
 /// One chat: Claude Code or Codex in its own terminal window, run in the project. A Claude chat keeps the account it began with.
 /// It starts when the tab is first shown in an open pane.
 final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
+    /// What is known of one start of the program. The next start begins with a new one.
+    private final class Start {
+        var process: ProcessRecord?
+        var records: [TerminalProgramStatus] = []
+        var rawTitle = ""
+        var hasRootRecord = false
+        var hasBeenReady = false
+    }
+
     let kind: AgentKind
     let id = UUID()
     var account: ClaudeAccount?
+    /// The one first asked for.
     private(set) var session: ClaudeLaunch.Session
     private let launcher: ClaudeLaunch.Launcher
     private(set) var terminalView: LocalProcessTerminalView?
@@ -18,17 +28,27 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private let barLabel = NSTextField(labelWithString: "")
     /// The title, the run or the account changed.
     var onChange: (() -> Void)?
+    /// A text was sent that the program cannot take now.
+    var onRefuse: () -> Void = { NSSound.beep() }
+    /// Runs the check it is given later.
+    var scheduleCheck: (@escaping @MainActor () -> Void) -> Void = { check in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { MainActor.assumeIsolated(check) }
+    }
 
     private var mayStart = false
     private(set) var hasStarted = false
     private var isShutDown = false
-    /// What was put in before Claude Code could take it.
-    private var waiting: [String] = []
-    private var isReady = false
-    private(set) var isRunning = false
+    private var start = Start()
+    private var anyStartWasReady = false
+    /// What was put in before the program could take it.
+    private var queue: [String] = []
+    /// Not SwiftTerm's `running`, which stays true while it reads the last output of a program that has ended.
+    var isRunning: Bool { start.process?.isAlive ?? false }
     private(set) var problem: String?
     /// What the CLI calls the conversation, in the terminal's title.
     private(set) var conversationTitle = ""
+    /// Of the current start, as the program sent it.
+    var rawTitle: String { start.rawTitle }
 
     init(kind: AgentKind, account: ClaudeAccount?, session: ClaudeLaunch.Session = .new, launcher: @escaping ClaudeLaunch.Launcher) {
         self.kind = kind
@@ -118,20 +138,23 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private func startIfPossible() {
         guard mayStart, !hasStarted, !isShutDown, isViewLoaded, view.window != nil, view.bounds.width >= 100, terminalView != nil else { return }
         hasStarted = true
-        start()
+        launch(session)
     }
 
-    private func start() {
-        let kind = kind, session = session, account = account
+    private func launch(_ session: ClaudeLaunch.Session) {
+        let start = Start()
+        self.start = start
+        let kind = kind, account = account
         Task { [weak self, launcher] in
             let result = await launcher(kind, session)
-            guard let self, !isShutDown, let terminalView else { return }
+            guard let self, start === self.start, let terminalView else { return }
             switch result {
             case .success(let launch):
                 let launch = launch.using(account)
                 (terminalView as? ProjectTerminalView)?.folder = launch.folder
-                isReady = false
-                terminalView.setProcessOutputHandler(Self.firstOutputHandler { [weak self] in self?.becameReady() })
+                if kind.readySign == .firstOutput {
+                    terminalView.setProcessOutputHandler(Self.firstOutputHandler { [weak self] in self?.firstOutputCame(of: start) })
+                }
                 // The login environment comes without a terminal; the user's own CLAUDE_CODE_* settings stay.
                 var environment = launch.environment
                 environment["TERM"] = "xterm-256color"
@@ -140,7 +163,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
                 terminalView.startProcess(executable: launch.executable.path, args: launch.arguments,
                                           environment: environment.map { "\($0.key)=\($0.value)" },
                                           execName: kind.executableName, currentDirectory: launch.folder.path)
-                isRunning = true
+                start.process = ProcessRecord(terminalView.process.shellPid)
                 problem = nil
             case .failure:
                 fail("\(kind.displayName) was not found. Install it, or check that your shell\u{2019}s PATH includes it.")
@@ -160,41 +183,17 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         }
     }
 
-    /// Its input is drawn a moment after the first output.
-    private func becameReady() {
-        terminalView?.setProcessOutputHandler(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            guard let self, isRunning else { return }
-            isReady = true
-            waiting.forEach(type)
-            waiting = []
-        }
-    }
-
-    /// Into the input, as a paste: a line break does not send it.
-    func paste(_ text: String) {
-        if isReady { type(text) } else { waiting.append(text) }
-    }
-
-    private func type(_ text: String) {
-        guard let terminalView else { return }
-        terminalView.send(txt: AgentInput.paste(text))
-    }
-
     @objc private func startAgain(_ sender: Any?) {
         bar.isHidden = true
         terminalView?.removeFromSuperview()
         terminalView = nil
         installTerminalView()
-        // The conversation it had goes on.
-        session = .continueLast
-        start()
+        launch(session.startingAgain(anyStartWasReady: anyStartWasReady))
         focus()
     }
 
     private func fail(_ message: String) {
         problem = message
-        isRunning = false
         barLabel.stringValue = message
         bar.isHidden = false
     }
@@ -202,6 +201,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     /// Releases the terminal; the caller hangs up the CLI with the teardown, and escalates for what survives.
     func shutdown() -> [ProcessTeardown] {
         isShutDown = true
+        start = Start()
+        queue = []
         guard let terminalView else { return [] }
         var teardowns: [ProcessTeardown] = []
         if let process = terminalView.process, process.running, process.shellPid > 1 {
@@ -219,8 +220,48 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         terminalView.setProcessOutputHandler(nil)
         terminalView.removeFromSuperview()
         self.terminalView = nil
-        isRunning = false
         return teardowns
+    }
+
+    // MARK: Input
+
+    /// Claude Code draws its input a moment after its first output.
+    private func firstOutputCame(of start: Start) {
+        guard start === self.start else { return }
+        terminalView?.setProcessOutputHandler(nil)
+        scheduleCheck(of: start)
+    }
+
+    private func scheduleCheck(of start: Start) {
+        guard isRunning else { return }
+        scheduleCheck { [weak self] in self?.checkReadiness(of: start) }
+    }
+
+    private func checkReadiness(of start: Start) {
+        guard start === self.start, !start.hasBeenReady else { return }
+        let isBlocked = start.records.contains { $0.state == .blocked }
+        guard AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: takesPastes) else { return scheduleCheck(of: start) }
+        start.hasBeenReady = true
+        anyStartWasReady = true
+        let texts = queue
+        queue = []
+        texts.forEach(paste)
+    }
+
+    private var takesPastes: Bool { terminalView?.terminalInputStateSnapshot()?.bracketedPasteMode == true }
+
+    /// Into the input, as a paste: a line break does not send it. Waits for a program that is not ready yet.
+    func paste(_ text: String) {
+        switch AgentInput.send(hasBeenReady: start.hasBeenReady, isRunning: isRunning, takesPastes: takesPastes) {
+        case .write: type(text)
+        case .queue: queue.append(text)
+        case .refuse: onRefuse()
+        }
+    }
+
+    private func type(_ text: String) {
+        guard let terminalView else { return }
+        terminalView.send(txt: AgentInput.paste(text))
     }
 
     // MARK: LocalProcessTerminalViewDelegate
@@ -229,9 +270,20 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        guard source === terminalView, isRunning else { return }
+        start.rawTitle = title
         guard let name = kind.conversationName(inTitle: title), name != conversationTitle else { return }
         conversationTitle = name
         onChange?()
+    }
+
+    /// `records` are all there are, not only those that changed.
+    func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
+        guard source === terminalView, isRunning else { return }
+        start.records = records
+        guard !start.hasRootRecord, records.contains(where: \.id.isEmpty) else { return }
+        start.hasRootRecord = true
+        if kind.readySign == .rootReport { checkReadiness(of: start) }
     }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {

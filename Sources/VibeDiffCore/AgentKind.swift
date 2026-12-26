@@ -28,6 +28,16 @@ public enum AgentKind: String, CaseIterable, Sendable {
         }
     }
 
+    /// What a start waits for before it is first checked for being ready.
+    public enum ReadySign: Sendable { case firstOutput, rootReport }
+
+    public var readySign: ReadySign {
+        switch self {
+        case .claude: .firstOutput
+        case .codex: .rootReport
+        }
+    }
+
     /// nil when the title names no conversation; the tab then keeps the name it shows.
     public func conversationName(inTitle title: String) -> String? {
         let name: String

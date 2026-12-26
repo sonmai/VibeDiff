@@ -8,17 +8,23 @@ public struct FakeClaude {
     /// Ends by itself after its greeting, with this code.
     public var exitCode: Int32?
     public var child: StandIn.Child?
+    /// Printed before its greeting.
+    public var reports: [TerminalSignal]
+    public var turnsOnPaste: Bool
 
     public init(title: String = "\u{2733} Fix the coupon", greeting: String = "Claude Code (stand-in)", exitCode: Int32? = nil,
-                child: StandIn.Child? = nil) {
+                child: StandIn.Child? = nil, reports: [TerminalSignal] = [], turnsOnPaste: Bool = true) {
         self.title = title
         self.greeting = greeting
         self.exitCode = exitCode
         self.child = child
+        self.reports = reports
+        self.turnsOnPaste = turnsOnPaste
     }
 
     public func install(in folder: URL) throws -> URL {
-        try StandIn.install("claude", in: folder, opening: TerminalSignal.title(title).bytes + TerminalSignal.pasteOn.bytes + greeting + "\r\n",
+        let signals = [.title(title)] + (turnsOnPaste ? [.pasteOn] : []) + reports
+        return try StandIn.install("claude", in: folder, opening: signals.map(\.bytes).joined() + greeting + "\r\n",
                             exitCode: exitCode, atStart: #"printf '%s\n' "$CLAUDE_CONFIG_DIR" > "$here/config""#, child: child)
     }
 

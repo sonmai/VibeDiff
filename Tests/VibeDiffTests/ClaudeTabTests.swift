@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftTerm
 import Testing
 @testable import VibeDiffCore
 import VibeDiffTestSupport
@@ -57,6 +58,47 @@ final class ClaudeProbe {
         click(try #require(find(NSButton.self, in: chat.view) { $0.title == "Start Again" }))
     }
 
+    /// Shows a chat of that kind. A new window shows a Claude chat.
+    func show(_ kind: AgentKind) {
+        if chat.kind != kind { controller.rightPane.newChat(kind) }
+    }
+
+    var takesPastes: Bool? { chat.terminalView?.terminalInputStateSnapshot()?.bracketedPasteMode }
+    var reports: [TerminalProgramStatus] { chat.terminalView?.programStatusRecords ?? [] }
+    var pid: pid_t? { (chat.terminalView?.process?.shellPid).flatMap { $0 > 1 ? $0 : nil } }
+
+    /// Runs `body` and returns how often the chat refused a text meanwhile.
+    func refusals(_ body: () async -> Void) async -> Int {
+        let before = chat.onRefuse
+        defer { chat.onRefuse = before }
+        var count = 0
+        chat.onRefuse = { count += 1 }
+        await body()
+        return count
+    }
+
+    /// Turns pastes off in the stand-in, sends `text` and turns them on again, waiting for the view's paste mode each time.
+    /// True when `onRefuse` did not run: a chat that is ready refuses then, one that is not ready queues.
+    func queues(_ text: String) async -> Bool {
+        var modesArrived = false
+        let refused = await refusals {
+            say([.pasteOff])
+            let isOff = await waitUntil { self.takesPastes == false }
+            chat.paste(text)
+            say([.pasteOn])
+            let isOn = await waitUntil { self.takesPastes == true }
+            modesArrived = isOff && isOn
+        }
+        return modesArrived && refused == 0
+    }
+
+    /// Ready, shown by a word that has arrived.
+    func isReady() async -> Bool {
+        guard await launched() else { return false }
+        chat.paste("ready")
+        return await waitUntil { self.input == pasted("ready") }
+    }
+
     func say(_ signals: [TerminalSignal]) { StandIn.say(signals, in: folder(of: chat.kind)) }
     func end(_ code: Int32) { StandIn.end(code, in: folder(of: chat.kind)) }
 
@@ -64,6 +106,37 @@ final class ClaudeProbe {
     func mainQueueDrained() async {
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
     }
+}
+
+/// Collects a tab's readiness checks instead of letting time run them.
+@MainActor
+final class HeldChecks {
+    private(set) var waiting: [@MainActor () -> Void] = []
+
+    init(_ chat: ClaudeTab) {
+        chat.scheduleCheck = { [weak self] in self?.waiting.append($0) }
+    }
+
+    func take() -> [@MainActor () -> Void] {
+        defer { waiting = [] }
+        return waiting
+    }
+
+    /// A check that fails asks for a new one, which waits again.
+    func run() {
+        for check in take() { check() }
+    }
+}
+
+/// Polls without giving up the main thread, so nothing reaches the tab meanwhile; false on timeout.
+@MainActor
+func holdMainThread(_ seconds: Double = 20, until condition: () -> Bool) -> Bool {
+    let deadline = ContinuousClock.now + .seconds(seconds)
+    while ContinuousClock.now < deadline {
+        if condition() { return true }
+        usleep(10_000)
+    }
+    return condition()
 }
 
 @Suite(.serialized) @MainActor
@@ -97,10 +170,9 @@ struct ClaudeTabTests {
         probe.controller.rightPane.newChat(.codex)
         #expect(await probe.started())
         func title() -> String? { probe.controller.rightPane.bar.tabs.last?.item.title }
-        func pasteMode() -> Bool? { probe.chat.terminalView?.terminalInputStateSnapshot()?.bracketedPasteMode }
         // As both CLIs do when they end.
         probe.say([.title(""), .pasteOff])
-        #expect(await waitUntil { pasteMode() == false })
+        #expect(await waitUntil { probe.takesPastes == false })
         probe.end(3)
         #expect(await waitUntil { probe.chat.problem == "Codex ended with code 3." })
         #expect(title() == "Fix the coupon")
@@ -108,7 +180,7 @@ struct ClaudeTabTests {
         try probe.startAgain()
         #expect(await probe.launched(2))
         #expect(probe.launches == [["--no-daemon"], ["resume", "--last", "--no-daemon"]] && probe.chat.kind == .codex)
-        #expect(await waitUntil { pasteMode() == true })
+        #expect(await waitUntil { probe.takesPastes == true })
         await probe.mainQueueDrained()
         #expect(title() == "Fix the coupon")
         probe.say([.title("Count cups | shop")])
@@ -142,7 +214,7 @@ struct ClaudeTabTests {
     func codeAndFilesArePutInItsInput(kind: AgentKind, mention: String) async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
-        if kind == .codex { probe.controller.rightPane.newChat(.codex) }
+        probe.show(kind)
         #expect(await probe.started())
         probe.controller.addToClaude("src/my cart.ts")
         probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 3...5, version: nil, text: "x", for: kind))
@@ -156,7 +228,7 @@ struct ClaudeTabTests {
     func nothingSentEndsThePasteEarly(kind: AgentKind) async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
-        if kind == .codex { probe.controller.rightPane.newChat(.codex) }
+        probe.show(kind)
         #expect(await probe.started())
         probe.controller.addToClaude("a\u{1B}[201~.ts")
         probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 2...2, version: "commit abc1234", text: "x\u{1B}[201~\r1", for: kind))
@@ -182,22 +254,303 @@ struct ClaudeTabTests {
         #expect(await waitUntil { probe.input == pasted("@a.ts#L2-4 ") + pasted("@a.ts ") })
     }
 
-    @Test func whatComesBeforeItIsReadyWaits() async throws {
+    /// The one test of the real schedule: the others run the checks by hand.
+    @Test(arguments: [AgentKind.claude, .codex])
+    func whatComesBeforeItIsReadyWaits(kind: AgentKind) async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
+        probe.show(kind)
         probe.chat.paste("@a.ts ")
         #expect(await probe.started())
         #expect(await waitUntil { probe.input == pasted("@a.ts ") })
     }
 
-    @Test func anEndedChatStartsAgainWithItsConversation() async throws {
-        let probe = try ClaudeProbe(FakeClaude(exitCode: 3))
+    @Test func textWaitsForAPromptAtTheStart() async throws {
+        let probe = try ClaudeProbe(FakeClaude(reports: [.report(state: "blocked", kind: "permission")]))
         defer { probe.tearDown() }
-        probe.controller.showSidePane(nil)
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { probe.reports.map(\.state) == [.blocked] && checks.waiting.count == 1 })
+        await probe.mainQueueDrained()
+        checks.run()
+        #expect(checks.waiting.count == 1)
+        #expect(await probe.queues("second"))
+        probe.say([.clear(), .report(state: "idle")])
+        try #require(await waitUntil { probe.reports.map(\.state) == [.idle] })
+        await probe.mainQueueDrained()
+        checks.run()
+        #expect(checks.waiting.isEmpty)
+        #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+    }
+
+    @Test func anyBlockedRecordHoldsTheText() async throws {
+        let probe = try ClaudeProbe(FakeClaude(reports: [.report(state: "blocked", kind: "permission", id: "tool"), .report(state: "idle")]))
+        defer { probe.tearDown() }
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { probe.reports.map(\.id) == ["tool", ""] && checks.waiting.count == 1 })
+        await probe.mainQueueDrained()
+        checks.run()
+        #expect(checks.waiting.count == 1)
+        #expect(await probe.queues("second"))
+        probe.say([.clear(id: "tool")])
+        try #require(await waitUntil { probe.reports.map(\.id) == [""] })
+        await probe.mainQueueDrained()
+        checks.run()
+        #expect(checks.waiting.isEmpty)
+        #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+    }
+
+    @Test func textWaitsUntilCodexIsTrusted() async throws {
+        let probe = try ClaudeProbe(codex: FakeCodex(opening: FakeCodex.untrusted))
+        defer { probe.tearDown() }
+        probe.show(.codex)
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { probe.reports.map(\.id) == ["startup/trust"] })
+        await probe.mainQueueDrained()
+        #expect(checks.waiting.isEmpty)
+        // Between the answer and the first root report nothing is blocked, and Codex is not ready yet.
+        probe.say([.clear(id: "startup/trust")])
+        try #require(await waitUntil { probe.reports.isEmpty })
+        await probe.mainQueueDrained()
+        #expect(checks.waiting.isEmpty)
+        #expect(await probe.queues("second"))
+        probe.say([.report(state: "idle")])
+        #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+        #expect(checks.waiting.isEmpty)
+    }
+
+    @Test(arguments: [AgentKind.claude, .codex])
+    func textWaitsUntilPastesAreTaken(kind: AgentKind) async throws {
+        let probe = try ClaudeProbe(FakeClaude(turnsOnPaste: false), codex: FakeCodex(opening: [.pasteOff, .report(state: "idle")]))
+        defer { probe.tearDown() }
+        probe.show(kind)
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { checks.waiting.count == 1 })
+        checks.run()
+        #expect(checks.waiting.count == 1)
+        #expect(await probe.refusals { probe.chat.paste("second") } == 0)
+        probe.say([.pasteOn])
+        try #require(await waitUntil { probe.takesPastes == true })
+        checks.run()
+        #expect(checks.waiting.isEmpty)
+        #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+    }
+
+    @Test func whatWasSentFirstArrivesFirst() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        let checks = HeldChecks(probe.chat)
+        for text in ["1", "2", "3"] { probe.chat.paste(text) }
+        try #require(await probe.launched())
+        try #require(await waitUntil { probe.takesPastes == true && checks.waiting.count == 1 })
+        checks.run()
+        probe.chat.paste("4")
+        #expect(await waitUntil { probe.input == ["1", "2", "3", "4"].map(pasted).joined() })
+    }
+
+    @Test func nothingAsksOnceAChatIsReadyOrEnded() async throws {
+        let ready = try ClaudeProbe(), ended = try ClaudeProbe(FakeClaude(turnsOnPaste: false))
+        defer { ready.tearDown(); ended.tearDown() }
+        let checks = HeldChecks(ready.chat), checksOfEnded = HeldChecks(ended.chat)
+
+        try #require(await ready.launched())
+        try #require(await waitUntil { ready.takesPastes == true && checks.waiting.count == 1 })
+        checks.run()
+        #expect(checks.waiting.isEmpty)
+        ready.say([.title("\u{2733} Count cups"), .report(state: "working"), .report(state: "idle")])
+        #expect(await waitUntil { ready.chat.conversationTitle == "Count cups" && ready.reports.map(\.state) == [.idle] })
+        await ready.mainQueueDrained()
+        #expect(checks.waiting.isEmpty)
+
+        try #require(await ended.launched())
+        try #require(await waitUntil { checksOfEnded.waiting.count == 1 })
+        ended.end(0)
+        try #require(await waitUntil { ended.chat.problem != nil })
+        checksOfEnded.run()
+        #expect(checksOfEnded.waiting.isEmpty)
+    }
+
+    @Test func theCheckOfAnEndedStartDoesNotCount() async throws {
+        let probe = try ClaudeProbe(codex: FakeCodex(opening: [.pasteOff, .report(state: "idle")]))
+        defer { probe.tearDown() }
+        probe.show(.codex)
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { checks.waiting.count == 1 })
+        let old = checks.take()
+        probe.end(0)
+        try #require(await waitUntil { probe.chat.problem != nil })
+        _ = try FakeCodex(opening: [.pasteOn]).install(in: probe.folder(of: .codex))
+        try probe.startAgain()
+        try #require(await probe.launched(2))
+        try #require(await waitUntil { probe.takesPastes == true })
+        for check in old { check() }
+        #expect(checks.waiting.isEmpty)
+        #expect(await probe.queues("second"))
+        probe.say([.report(state: "idle")])
+        #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+    }
+
+    @Test func aReadyChatThatTakesNoPasteRefuses() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        try #require(await probe.isReady())
+        probe.say([.pasteOff])
+        try #require(await waitUntil { probe.takesPastes == false })
+        #expect(await probe.refusals { probe.chat.paste("lost") } == 1)
+        probe.say([.pasteOn])
+        try #require(await waitUntil { probe.takesPastes == true })
+        probe.chat.paste("kept")
+        #expect(await waitUntil { probe.input == pasted("ready") + pasted("kept") })
+    }
+
+    @Test func aProgramThatIsGoneIsNotReady() async throws {
+        let probe = try ClaudeProbe(codex: FakeCodex(opening: [.pasteOff]))
+        defer { probe.tearDown() }
+        probe.show(.codex)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        let pid = try #require(probe.pid)
+        // Without an await, so that the report reaches the tab only after the end.
+        probe.say([.pasteOn, .report(state: "idle")])
+        try #require(holdMainThread { probe.reports.map(\.id) == [""] && probe.takesPastes == true })
+        probe.end(0)
+        try #require(holdMainThread { ProcessRecord(pid) == nil })
+        try #require(await waitUntil { probe.chat.problem != nil })
+        _ = try FakeCodex().install(in: probe.folder(of: .codex))
+        try probe.startAgain()
+        try #require(await probe.launched(2))
+        #expect(probe.launches == [["--no-daemon"], ["--no-daemon"]])
+        #expect(await waitUntil { probe.input == pasted("first") })
+    }
+
+    @Test func aProgramThatIsGoneIsNotWrittenTo() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        try #require(await probe.isReady())
+        let pid = try #require(probe.pid)
+        var refused = 0
+        probe.chat.onRefuse = { refused += 1 }
+        // Without an await, so that the tab has not been told of the end.
+        probe.end(0)
+        try #require(holdMainThread { ProcessRecord(pid) == nil })
+        probe.chat.paste("lost")
+        #expect(refused == 1 && probe.chat.problem == nil)
+        #expect(await waitUntil { probe.chat.problem != nil })
+        #expect(probe.input == pasted("ready"))
+    }
+
+    @Test func anEndedChatRefusesUntilItStartsAgain() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        try #require(await probe.isReady())
+        probe.end(0)
+        try #require(await waitUntil { probe.chat.problem != nil })
+        #expect(await probe.refusals { probe.chat.paste("lost") } == 1)
+        try probe.startAgain()
+        probe.chat.paste("kept")
+        #expect(await waitUntil { probe.input == pasted("ready") + pasted("kept") })
+    }
+
+    @Test func anEndedChatStartsAgainWithItsConversation() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        try #require(await probe.isReady())
+        probe.end(3)
         #expect(await waitUntil { probe.chat.problem == "Claude Code ended with code 3." })
         #expect(probe.controller.rightPane.bar.tabs.first?.item.status == .failed)
         try probe.startAgain()
         #expect(await waitUntil { probe.arguments == ["--continue"] })
+    }
+
+    @Test(arguments: [(AgentKind.claude, []), (.codex, ["--no-daemon"])])
+    func aStartThatWasNeverReadyIsAskedForAgain(kind: AgentKind, arguments: [String]) async throws {
+        let probe = try ClaudeProbe(FakeClaude(exitCode: 1), codex: FakeCodex(opening: [.pasteOn], exitCode: 1))
+        defer { probe.tearDown() }
+        probe.show(kind)
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { probe.chat.problem != nil })
+        checks.run()
+        #expect(checks.waiting.isEmpty)
+        #expect(await probe.refusals { probe.chat.paste("second") } == 0)
+        _ = try kind == .claude ? FakeClaude().install(in: probe.folder(of: kind)) : FakeCodex().install(in: probe.folder(of: kind))
+        try probe.startAgain()
+        try #require(await probe.launched(2))
+        #expect(probe.launches == [arguments, arguments])
+        if kind == .claude {
+            try #require(await waitUntil { probe.takesPastes == true && checks.waiting.count == 1 })
+            checks.run()
+        }
+        #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+    }
+
+    @Test func aProgramThatCannotRunIsAskedForAgain() async throws {
+        let probe = try ClaudeProbe(hidesPane: true)
+        defer { probe.tearDown() }
+        let program = probe.folder(of: .claude).appendingPathComponent("claude")
+        try "#!/no/such/interpreter\n".write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        probe.chat.paste("first")
+        probe.controller.continueLastConversation(nil)
+        try #require(await waitUntil { probe.chat.problem == "Claude Code ended with code 127." })
+        _ = try FakeClaude().install(in: probe.folder(of: .claude))
+        try probe.startAgain()
+        try #require(await probe.launched())
+        #expect(probe.launches == [["--continue"]])
+        #expect(await waitUntil { probe.input == pasted("first") })
+    }
+
+    @Test func aMissingProgramGetsItsTextLater() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        try FileManager.default.removeItem(at: probe.folder(of: .claude).appendingPathComponent("claude"))
+        probe.chat.paste("first")
+        probe.controller.showSidePane(nil)
+        try #require(await waitUntil { probe.chat.problem?.hasPrefix("Claude Code was not found.") == true })
+        _ = try FakeClaude().install(in: probe.folder(of: .claude))
+        try probe.startAgain()
+        try #require(await probe.launched())
+        #expect(probe.launches == [[]])
+        #expect(await waitUntil { probe.input == pasted("first") })
+    }
+
+    @Test func aFailedRestartStillContinuesLater() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        try #require(await probe.isReady())
+        probe.end(0)
+        try #require(await waitUntil { probe.chat.problem == "Claude Code has ended." })
+        try FileManager.default.removeItem(at: probe.folder(of: .claude).appendingPathComponent("claude"))
+        try probe.startAgain()
+        try #require(await waitUntil { probe.chat.problem?.hasPrefix("Claude Code was not found.") == true })
+        _ = try FakeClaude().install(in: probe.folder(of: .claude))
+        try probe.startAgain()
+        try #require(await probe.launched(2))
+        #expect(probe.launches == [[], ["--continue"]])
+    }
+
+    @Test func everyTitleIsKeptAndOnlyANewNameIsTold() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        probe.show(.codex)
+        try #require(await probe.started())
+        let tellPane = probe.chat.onChange
+        var told = 0
+        probe.chat.onChange = { told += 1; tellPane?() }
+        let title = "[ ! ] Action Required | Fix the coupon | shop"
+        probe.say([.title(title)])
+        #expect(await waitUntil { probe.chat.rawTitle == title })
+        #expect(probe.chat.conversationTitle == "Fix the coupon" && told == 0)
     }
 
     @Test func withoutClaudeCodeTheTabSaysSo() async throws {
