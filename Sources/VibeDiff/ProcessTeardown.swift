@@ -11,12 +11,15 @@ nonisolated struct ProcessTeardown: Sendable {
     let signal: Int32
     /// Seconds the processes get to end by themselves before `signal`.
     let patience: Double
+    /// Listed before the end: what a parent leaves behind has no link to it any more.
+    let descendants: [ProcessRecord]
 
-    init(shell: pid_t, group: pid_t?, signal: Int32 = SIGHUP, patience: Double = 0) {
+    init(shell: pid_t, group: pid_t?, signal: Int32 = SIGHUP, patience: Double = 0, descendants: [ProcessRecord] = []) {
         self.shell = shell
         self.group = group
         self.signal = signal
         self.patience = patience
+        self.descendants = descendants
     }
 
     // Group 0 and 1 and our own group must never be signalled.
@@ -34,7 +37,7 @@ nonisolated struct ProcessTeardown: Sendable {
         return LiveProcesses.members(of: group).filter { $0 != getpid() }
     }
 
-    var isAlive: Bool { shellIsOurChild || !liveGroupMembers.isEmpty }
+    var isAlive: Bool { shellIsOurChild || !liveGroupMembers.isEmpty || descendants.contains(where: \.isAlive) }
 
     func sendSignal() {
         send(signal)
@@ -48,6 +51,7 @@ nonisolated struct ProcessTeardown: Sendable {
         // A group id can be reused once the group is empty: only signal a group that still has members.
         if let group = safeGroup, !liveGroupMembers.isEmpty { killpg(group, signal) }
         if shellIsOurChild { kill(shell, signal) }
+        for process in descendants where process.isAlive && process.pid != getpid() { kill(process.pid, signal) }
     }
 
     private struct Started {

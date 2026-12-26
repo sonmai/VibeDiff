@@ -211,7 +211,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
                 if foreground > 0 { group = foreground }
                 close(descriptor)
             }
-            teardowns.append(ProcessTeardown(shell: process.shellPid, group: group == process.shellPid ? nil : group, signal: SIGHUP, patience: 0))
+            teardowns.append(ProcessTeardown(shell: process.shellPid, group: group == process.shellPid ? nil : group, signal: SIGHUP, patience: 0,
+                                             descendants: LiveProcesses.descendants(of: process.shellPid)))
         }
         terminalView.terminate()
         terminalView.processDelegate = nil

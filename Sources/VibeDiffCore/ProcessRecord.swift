@@ -14,6 +14,10 @@ extension ProcessRecord {
     /// nil when the process has ended.
     public init?(_ pid: pid_t) {
         guard let info = LiveProcesses.info(pid) else { return nil }
+        self.init(pid: pid, info)
+    }
+
+    fileprivate init(pid: pid_t, _ info: proc_bsdinfo) {
         self.init(pid: pid, startSeconds: info.pbi_start_tvsec, startMicroseconds: info.pbi_start_tvusec)
     }
 }
@@ -26,8 +30,10 @@ extension LiveProcesses {
         var found: [ProcessRecord] = []
         while let parent = parents.popLast() {
             for child in children(of: parent) where seen.insert(child).inserted {
+                // Its pid can have gone to another process since it was listed.
+                guard let info = info(child), info.pbi_ppid == parent else { continue }
                 parents.append(child)
-                if let record = ProcessRecord(child) { found.append(record) }
+                found.append(ProcessRecord(pid: child, info))
             }
         }
         return found

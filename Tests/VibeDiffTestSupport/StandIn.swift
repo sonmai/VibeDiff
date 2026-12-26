@@ -26,6 +26,34 @@ public func pasted(_ text: String) -> String { "\u{1B}[200~" + text + "\u{1B}[20
 
 /// The shell script behind the stand-ins, and what its folder holds about its runs.
 public enum StandIn {
+    /// A process the stand-in starts in a session of its own, so closing its terminal does not reach it.
+    public enum Child: Sendable {
+        case plain, ignoringHangUp
+
+        // At most 1000 seconds, should a run be cut off before it could end the child.
+        fileprivate var start: String {
+            let program = switch self {
+            case .plain:
+                #"$SIG{HUP} = sub { open my $mark, ">", "$ARGV[0]/hungup"; close $mark; exit 0 }; $SIG{TERM} = "IGNORE"; POSIX::setsid(); sleep 1 for 1 .. 1000"#
+            case .ignoringHangUp:
+                #"$SIG{HUP} = $SIG{TERM} = "IGNORE"; POSIX::setsid(); exec "/bin/sleep", "1000""#
+            }
+            return """
+            /usr/bin/perl -MPOSIX -e '\(program)' "$here" >/dev/null 2>&1 &
+            echo $! > "$here/child"
+            """
+        }
+    }
+
+    public static func child(in folder: URL) -> pid_t? {
+        let text = (try? String(contentsOf: folder.appendingPathComponent("child"), encoding: .utf8)) ?? ""
+        return pid_t(text.trimmingCharacters(in: .newlines)).flatMap { $0 > 1 ? $0 : nil }
+    }
+
+    public static func wasHungUp(in folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent("hungup").path)
+    }
+
     /// The arguments of every start in this folder, oldest first.
     public static func launches(in folder: URL) -> [[String]] {
         let text = (try? String(contentsOf: folder.appendingPathComponent("launches"), encoding: .utf8)) ?? ""
@@ -53,7 +81,7 @@ public enum StandIn {
         try? "\(code)".write(to: folder.appendingPathComponent("end"), atomically: true, encoding: .utf8)
     }
 
-    static func install(_ name: String, in folder: URL, opening: String, exitCode: Int32?, atStart: String = "") throws -> URL {
+    static func install(_ name: String, in folder: URL, opening: String, exitCode: Int32?, atStart: String = "", child: Child? = nil) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try opening.write(to: folder.appendingPathComponent("opening"), atomically: true, encoding: .utf8)
         let script = folder.appendingPathComponent(name)
@@ -77,6 +105,7 @@ public enum StandIn {
         : > "$here/say"
         rm -f "$here/end"
         \(atStart)
+        \(child?.start ?? "")
         { for argument in "$@"; do printf '%s\\037' "$argument"; done; printf '\\n'; } >> "$here/launches"
         cat "$here/opening"
         \(rest)

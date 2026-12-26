@@ -218,6 +218,33 @@ struct ClaudeTabTests {
         ProcessTeardown.finishLater(teardowns)
         #expect(await waitUntil { kill(pid, 0) != 0 })
     }
+
+    @Test func closingAChatEndsWhatItsProgramStarted() async throws {
+        let probe = try ClaudeProbe(FakeClaude(child: .plain))
+        defer { probe.tearDown() }
+        #expect(await probe.started())
+        let folder = probe.folder(of: .claude)
+        let child = try #require(StandIn.child(in: folder))
+        defer { kill(child, SIGKILL) }
+        #expect(await waitUntil { getsid(child) == child })
+        // The chat that takes its place starts none.
+        _ = try FakeClaude().install(in: folder)
+        click(try #require(probe.controller.rightPane.bar.tabs.first).closeButton)
+        #expect(await waitUntil { ProcessRecord(child) == nil })
+        #expect(StandIn.wasHungUp(in: folder))
+    }
+
+    @Test func quittingEndsWhatIgnoresTheHangUp() async throws {
+        let probe = try ClaudeProbe(FakeClaude(child: .ignoringHangUp))
+        defer { probe.tearDown() }
+        #expect(await probe.started())
+        let child = try #require(StandIn.child(in: probe.folder(of: .claude)))
+        defer { kill(child, SIGKILL) }
+        #expect(await waitUntil { getsid(child) == child })
+        let taken = ContinuousClock().measure { ProcessTeardown.finish(probe.controller.shutdown()) }
+        #expect(taken >= .seconds(ProcessTeardown.gracePeriod))
+        #expect(await waitUntil(1) { liveProcesses(pid: child) == 0 })
+    }
 }
 
 /// The first view of that type below `view` that `matches`.
