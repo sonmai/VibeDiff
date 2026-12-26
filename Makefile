@@ -17,15 +17,19 @@ OLD_COPY := $(INSTALL_DIR)/.VibeDiff-old.app
 VERSION := $(shell plutil -extract CFBundleShortVersionString raw Info.plist)
 DMG := build/VibeDiff-$(VERSION).dmg
 
-.PHONY: build test app run install dmg icon identity clean
+.PHONY: dependencies build test app run install dmg icon identity clean
 
-build:
+# A global core.autocrlf=true would check them out with CRLF, which SwiftTerm's build tool cannot read. Only here: tests fail with it set.
+dependencies:
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false swift package resolve
+
+build: dependencies
 	swift build
 
 # A run whose main run loop stops ends with status 0 and no summary, so every started run must print one.
 TEST_LOG := .build/test.log
 
-test:
+test: dependencies
 	@mkdir -p .build
 	@{ swift test $(TEST_FLAGS) $(if $(FILTER),--filter $(FILTER)); echo $$? > $(TEST_LOG).status; } 2>&1 | tee $(TEST_LOG)
 	@started=$$(grep -c 'Test run started' $(TEST_LOG)); \
@@ -34,7 +38,7 @@ test:
 	exit $$(cat $(TEST_LOG).status)
 
 # Signed in a staging folder and renamed afterwards: iCloud tags .app folders with attributes codesign rejects.
-app:
+app: dependencies
 	swift build -c release --product VibeDiff
 	rm -rf $(STAGING) $(APP)
 	mkdir -p $(STAGING)/Contents/MacOS $(STAGING)/Contents/Resources
