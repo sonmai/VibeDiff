@@ -84,6 +84,19 @@ struct AccountTests {
         #expect(controller.chat === first && controller.rightPane.chats.count == 1 && first.account == work)
     }
 
+    @Test func aCodexChatHasNoAccount() throws {
+        let probe = try Probe(hidesPane: true)
+        defer { probe.fixture.tearDown() }
+        let controller = probe.controller!, claude = controller.chat, work = controller.accounts.add("Work")
+        controller.rightPane.newChat(.codex)
+        let chat = controller.chat
+        controller.use(work)
+        #expect(chat.account == nil && controller.chat === chat && controller.rightPane.chats.count == 2)
+        #expect(controller.project.account == work.id && claude.account == work)
+        #expect(probe.button.name == "Work" && probe.button.toolTip?.hasPrefix("The Claude account of the project") == true)
+        #expect(try probe.list().rows.map(\.choice.isCurrent) == [false, true])
+    }
+
     @Test func aConversationKeepsItsAccount() async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
@@ -192,6 +205,23 @@ struct AccountTests {
             await pump(0.3)
             #expect(launches == (isAutomatic ? 2 : 1))
         }
+    }
+
+    @Test func aCodexChatAsksForNoLogin() async throws {
+        let fixture = WindowFixture(), fakes = try TemporaryFolder()
+        defer { fixture.tearDown() }
+        WindowLayoutStore(storage: fixture.storage).sideCollapsed = true
+        let codex = try FakeCodex().install(in: fakes.url)
+        var asked: [AgentKind] = []
+        let controller = fixture.open(command: nil, chat: { [folder = fixture.folder] kind, session in
+            asked.append(kind)
+            return kind == .codex ? ClaudeLaunch.prepare(kind, folder: folder, session: session, environment: ["PATH": "/usr/bin:/bin"], executablePath: codex.path) : .failure(.notFound)
+        }, monitor: AccountMonitor(isAutomatic: true))
+        controller.rightPane.newChat(.codex)
+        controller.showSidePane(nil)
+        #expect(await waitUntil { controller.chat.isRunning })
+        await pump(0.3)
+        #expect(asked == [.codex])
     }
 
     @Test func namesAndFoldersAreTakenOnce() {

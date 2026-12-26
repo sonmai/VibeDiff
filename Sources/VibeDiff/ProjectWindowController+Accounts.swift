@@ -19,7 +19,7 @@ extension ProjectWindowController {
         showStatus()
         guard monitor.isAutomatic else { return }
         // Only next to a Claude Code that runs: a window that is just looked at asks nothing.
-        for chat in rightPane.chats where chat.isRunning {
+        for chat in rightPane.chats where chat.kind == .claude && chat.isRunning {
             if monitor[chat.account].login == nil, loginsRead.insert(chat.account?.id ?? "").inserted { readLogin(of: chat.account) }
         }
     }
@@ -30,11 +30,13 @@ extension ProjectWindowController {
         }
     }
 
-    /// Of the shown chat, which may have begun with another account than the project has now.
+    /// A Claude chat may have begun with another account than the project has now; a Codex chat has none.
+    private var shownAccount: ClaudeAccount? { chat.kind == .claude ? chat.account : accounts.chosen(for: project) }
+
     private func showStatus() {
-        let account = chat.account, login = monitor[account].login.map { ": " + Self.text($0) } ?? ""
+        let account = shownAccount, login = monitor[account].login.map { ": " + Self.text($0) } ?? ""
         rightPane.accountButton.show(account?.name ?? ClaudeAccounts.defaultName)
-        rightPane.accountButton.toolTip = "The Claude account of the chat\(login)"
+        rightPane.accountButton.toolTip = "The Claude account of the \(chat.kind == .claude ? "chat" : "project")\(login)"
     }
 
     // MARK: The list
@@ -44,7 +46,7 @@ extension ProjectWindowController {
         guard accountPanel?.wasClosedByCurrentEvent != true, let window else { return }
         if split.sideItem.isCollapsed { showSidePane(sender) }
         // The logins that were shown last stay until Claude Code has answered again.
-        let shown = chat.account, choices = ((accounts.main != nil && shown != nil ? [] : [nil]) + accounts.all).map { account in
+        let shown = shownAccount, choices = ((accounts.main != nil && shown != nil ? [] : [nil]) + accounts.all).map { account in
             AccountPanel.Choice(account: account, login: monitor[account].login.map(Self.text) ?? "", isCurrent: account?.id == shown?.id)
         }
         let panel = AccountPanel(choices)
@@ -68,7 +70,7 @@ extension ProjectWindowController {
     func use(_ account: ClaudeAccount?) {
         project.account = account?.id ?? ProjectStore.defaultAccount
         rightPane.updateAccounts(accounts.all, project: account)
-        if chat.account?.id != account?.id { rightPane.newChat() }
+        if chat.kind == .claude, chat.account?.id != account?.id { rightPane.newChat(.claude) }
         showSidePane(nil)
     }
 

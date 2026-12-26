@@ -115,11 +115,11 @@ final class RightPaneViewController: NSViewController {
         if hadFocus { focus() }
     }
 
-    /// Chats that have not started change to the project's account; a running one keeps its own.
+    /// Claude chats that have not started change to the project's account; a running one keeps its own.
     func updateAccounts(_ all: [ClaudeAccount], project: ClaudeAccount?) {
         for chat in chats {
             if let renamed = all.first(where: { $0.id == chat.account?.id }) { chat.account = renamed }
-            if !chat.hasStarted { chat.account = project }
+            if chat.kind == .claude, !chat.hasStarted { chat.account = project }
         }
         showTabs()
     }
