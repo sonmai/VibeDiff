@@ -2,8 +2,8 @@ import Foundation
 import VibeDiffCore
 
 extension SettingsDatabase: KeyValueStorage {
-    /// `~/Library/Application Support/VibeDiff/VibeDiff.db`. The first time it takes over what earlier versions kept in `defaults`.
-    static func shared(at url: URL = .applicationSupportDirectory.appending(path: "VibeDiff/VibeDiff.db"), importing defaults: UserDefaults = .standard) -> KeyValueStorage {
+    /// `~/Library/Application Support/Jervis/Jervis.db`. The first time it takes over what earlier versions kept in `defaults`.
+    static func shared(at url: URL = .applicationSupportDirectory.appending(path: "Jervis/Jervis.db"), importing defaults: UserDefaults = .standard) -> KeyValueStorage {
         guard let database = try? SettingsDatabase(at: url) else { return defaults }
         if database.isNew {
             for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix("VibeDiff.") { database.write(value, key) }

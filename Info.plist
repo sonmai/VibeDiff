@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>VibeDiff</string>
-    <key>CFBundleIdentifier</key><string>com.cuongnguyen.VibeDiff</string>
-    <key>CFBundleName</key><string>VibeDiff</string>
-    <key>CFBundleDisplayName</key><string>VibeDiff</string>
+    <key>CFBundleExecutable</key><string>Jervis</string>
+    <key>CFBundleIdentifier</key><string>com.sonmai.jervis</string>
+    <key>CFBundleName</key><string>Jervis</string>
+    <key>CFBundleDisplayName</key><string>Jervis</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>4</string>
@@ -24,10 +24,10 @@
         </dict>
     </array>
     <key>NSDesktopFolderUsageDescription</key>
-    <string>VibeDiff and the terminal inside it read projects in your Desktop folder.</string>
+    <string>Jervis and the terminal inside it read projects in your Desktop folder.</string>
     <key>NSDocumentsFolderUsageDescription</key>
-    <string>VibeDiff and the terminal inside it read projects in your Documents folder.</string>
+    <string>Jervis and the terminal inside it read projects in your Documents folder.</string>
     <key>NSDownloadsFolderUsageDescription</key>
-    <string>VibeDiff and the terminal inside it read projects in your Downloads folder.</string>
+    <string>Jervis and the terminal inside it read projects in your Downloads folder.</string>
 </dict>
 </plist>

@@ -49,7 +49,7 @@ final class LinearMonitor {
     isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     static func live(storage: KeyValueStorage) -> LinearMonitor {
-        LinearMonitor(key: KeychainToken(name: "VibeDiff Linear"), storage: storage, connect: { LinearClient(key: $0, environment: await LoginEnvironmentCache.environment()) })
+        LinearMonitor(key: KeychainToken(name: "Jervis Linear"), storage: storage, connect: { LinearClient(key: $0, environment: await LoginEnvironmentCache.environment()) })
     }
 
     // MARK: The key

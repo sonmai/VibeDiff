@@ -359,7 +359,7 @@ final class ReviewMonitors {
     }
 
     static func live(storage: KeyValueStorage) -> ReviewMonitors {
-        let token = KeychainToken(name: "VibeDiff Bitbucket")
+        let token = KeychainToken(name: "Jervis Bitbucket")
         let check = { (token: String) async throws -> Void in _ = try await BitbucketClient(repositories: [], token: token, environment: await LoginEnvironmentCache.environment()).viewer() }
         return ReviewMonitors(environment: LoginEnvironmentCache.environment, bitbucketToken: token, check: check) { source in
             ReviewMonitor(source, storage: storage, connect: {

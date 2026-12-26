@@ -1,5 +1,7 @@
 # VibeDiff
 
+> **Jervis** is a fork of [VibeDiff](https://github.com/cuongnm63/VibeDiff) by [cuongnm63](https://github.com/cuongnm63), under the same [MIT license](LICENSE). It installs beside VibeDiff and keeps its own settings, in `~/Library/Application Support/Jervis`. The rest of this page is VibeDiff's and calls the app by that name. To build Jervis, clone this repository instead of the address below; the disk images on the releases page are VibeDiff's.
+
 VibeDiff is a small macOS app for people who let [Claude Code](https://www.claude.com/product/claude-code) write the code and want to review what it did. One window shows the changed files on the left, the changes in the middle, and on the right Claude Code itself, in its own terminal window, with more terminals below the code. The list and the open file follow along while Claude works. There is nothing to refresh. [See it on its website](https://cuongnm63.github.io/VibeDiff/).
 
 It changes your project only through what you type in the code and the git actions you choose: such as committing, pulling and pushing, and what is done with branches, commits and stashes. For small corrections you can type in the open file; it has no code completion, language servers or plugins. Leaving those out is what keeps it light: it takes between 35 and 140 MB of memory, and each `claude` its own.
@@ -92,7 +94,7 @@ cd VibeDiff
 make install
 ```
 
-This builds the app and copies it to `/Applications`. An older VibeDiff there is replaced; if it is running, `make install` stops and asks you to quit it first. The first build also downloads the terminal library.
+This builds the app and copies it to `/Applications`. An older Jervis there is replaced; if it is running, `make install` stops and asks you to quit it first. The first build also downloads the terminal library.
 
 Other commands: `make run` builds and opens the app without installing it, `make dmg` makes a disk image in `build/`, `make test` runs the tests.
 
@@ -100,11 +102,11 @@ Other commands: `make run` builds and opens the app without installing it, `make
 
 ## How to use it
 
-1. Open a git repository: choose one of the recent projects or Open Folder… when the app starts, press ⌘O, drop the folder on that window or on the app's icon, or run `open -a VibeDiff path/to/project`. Each project gets its own window, and each window its own chats.
+1. Open a git repository: choose one of the recent projects or Open Folder… when the app starts, press ⌘O, drop the folder on that window or on the app's icon, or run `open -a Jervis path/to/project`. Each project gets its own window, and each window its own chats.
 2. Write to Claude in the chat on the right, as in a terminal. The changed files show up at the left while it works.
 3. Press ⌥↓ to go from change to change. After the last change of a file it goes on to the next file.
 
-The chat starts `claude` with your login shell's environment, as your terminal would, in the repository's top folder, and with the config folder of the project's Claude account. Logging in, `/config` and everything else work as in a terminal. To use a `claude` that is not on your shell's PATH, run `defaults write com.cuongnguyen.VibeDiff ClaudePath /path/to/claude`.
+The chat starts `claude` with your login shell's environment, as your terminal would, in the repository's top folder, and with the config folder of the project's Claude account. Logging in, `/config` and everything else work as in a terminal. To use a `claude` that is not on your shell's PATH, run `defaults write com.sonmai.jervis ClaudePath /path/to/claude`.
 
 The first time a project is inside your Desktop, Documents or Downloads folder, macOS asks whether VibeDiff may read it.
 
