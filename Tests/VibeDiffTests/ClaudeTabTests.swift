@@ -138,15 +138,32 @@ struct ClaudeTabTests {
         #expect(probe.controller.rightPane.chats.count == 1)
     }
 
-    @Test func codeAndFilesArePutInItsInput() async throws {
+    @Test(arguments: [(AgentKind.claude, "@a.ts#L3-5 "), (.codex, "@a.ts (lines 3-5) ")])
+    func codeAndFilesArePutInItsInput(kind: AgentKind, mention: String) async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
+        if kind == .codex { probe.controller.rightPane.newChat(.codex) }
         #expect(await probe.started())
         probe.controller.addToClaude("src/my cart.ts")
-        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 3...5, version: nil, text: "x", for: .claude))
-        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 2...2, version: "commit abc1234", text: "let a = 1", for: .claude))
-        #expect(await waitUntil { probe.input.hasSuffix("\u{1B}[201~") })
-        #expect(probe.input == "@\"src/my cart.ts\" @a.ts#L3-5 \u{1B}[200~line 2 of a.ts, in commit abc1234:\n```\nlet a = 1\n```\n\u{1B}[201~")
+        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 3...5, version: nil, text: "x", for: kind))
+        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 2...2, version: "commit abc1234", text: "let a = 1", for: kind))
+        let input = pasted("@\"src/my cart.ts\" ") + pasted(mention) + pasted("line 2 of a.ts, in commit abc1234:\n```\nlet a = 1\n```\n")
+        #expect(await waitUntil { probe.input == input })
+        #expect(probe.input == input)
+    }
+
+    @Test(arguments: [AgentKind.claude, .codex])
+    func nothingSentEndsThePasteEarly(kind: AgentKind) async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        if kind == .codex { probe.controller.rightPane.newChat(.codex) }
+        #expect(await probe.started())
+        probe.controller.addToClaude("a\u{1B}[201~.ts")
+        probe.chat.paste(ClaudeMention.selection(path: "a.ts", lines: 2...2, version: "commit abc1234", text: "x\u{1B}[201~\r1", for: kind))
+        let input = pasted("@a[201~.ts ") + pasted("line 2 of a.ts, in commit abc1234:\n```\nx[201~1\n```\n")
+        #expect(await waitUntil { probe.input == input })
+        #expect(probe.input == input)
+        #expect(probe.input.unicodeScalars.filter { $0 == "\u{1B}" }.count == 4)
     }
 
     @Test func theSelectionIsSentElseTheFile() async throws {
@@ -159,10 +176,10 @@ struct ClaudeTabTests {
         probe.controller.window?.makeFirstResponder(view)
         view.setSelection(from: TextPosition(row: 1, utf16Offset: 0), to: TextPosition(row: 3, utf16Offset: 2))
         probe.controller.addFileToClaude(nil)
-        #expect(await waitUntil { probe.input == "@a.ts#L2-4 " })
+        #expect(await waitUntil { probe.input == pasted("@a.ts#L2-4 ") })
         view.putCaret(on: .init(side: .new, line: 2), utf16Offset: 0)
         probe.controller.addFileToClaude(nil)
-        #expect(await waitUntil { probe.input == "@a.ts#L2-4 @a.ts " })
+        #expect(await waitUntil { probe.input == pasted("@a.ts#L2-4 ") + pasted("@a.ts ") })
     }
 
     @Test func whatComesBeforeItIsReadyWaits() async throws {
@@ -170,7 +187,7 @@ struct ClaudeTabTests {
         defer { probe.tearDown() }
         probe.chat.paste("@a.ts ")
         #expect(await probe.started())
-        #expect(await waitUntil { probe.input == "@a.ts " })
+        #expect(await waitUntil { probe.input == pasted("@a.ts ") })
     }
 
     @Test func anEndedChatStartsAgainWithItsConversation() async throws {

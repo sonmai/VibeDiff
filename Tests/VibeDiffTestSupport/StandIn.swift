@@ -21,6 +21,9 @@ public enum TerminalSignal: Sendable {
     }
 }
 
+/// As the input holds one paste. Written out here, so that tests do not take the marks from the app.
+public func pasted(_ text: String) -> String { "\u{1B}[200~" + text + "\u{1B}[201~" }
+
 /// The shell script behind the stand-ins, and what its folder holds about its runs.
 public enum StandIn {
     /// The arguments of every start in this folder, oldest first.

@@ -176,10 +176,9 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         if isReady { type(text) } else { waiting.append(text) }
     }
 
-    /// Claude Code turns on bracketed paste, so several lines stay in the input.
     private func type(_ text: String) {
         guard let terminalView else { return }
-        terminalView.send(txt: text.contains("\n") ? "\u{1B}[200~" + text + "\u{1B}[201~" : text)
+        terminalView.send(txt: AgentInput.paste(text))
     }
 
     @objc private func startAgain(_ sender: Any?) {

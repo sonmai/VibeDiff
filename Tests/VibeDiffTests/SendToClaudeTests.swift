@@ -47,7 +47,7 @@ struct SendToClaudeTests {
         click(button)
         #expect(button.isHidden && !probe.controller.split.sideItem.isCollapsed)
         #expect(probe.chat.kind == kind)
-        #expect(await waitUntil { probe.input == sent })
+        #expect(await waitUntil { probe.input == pasted(sent) })
     }
 
     @Test func theKeyDoesWhatTheButtonDoes() async throws {
@@ -66,7 +66,7 @@ struct SendToClaudeTests {
         probe.controller.split.sideItem.isCollapsed = true
         #expect(probe.keyboard.press("k", code: 40, [.command, .option]))
         #expect(!probe.controller.split.sideItem.isCollapsed)
-        #expect(await waitUntil { probe.input.hasPrefix("@a.ts#L1-") })
+        #expect(await waitUntil { probe.input.hasPrefix("\u{1B}[200~@a.ts#L1-") })
     }
 
     @Test func filesAreAddedFromTheirMenu() async throws {
@@ -85,7 +85,7 @@ struct SendToClaudeTests {
         try add("a.ts")
         // The list keeps the keyboard for the next one.
         #expect(!probe.controller.split.sideItem.isCollapsed && !probe.chat.hasFocus)
-        #expect(await waitUntil { probe.input == "@src/b.ts @a.ts " })
+        #expect(await waitUntil { probe.input == pasted("@src/b.ts ") + pasted("@a.ts ") })
     }
 
     @Test func aKeyAddsTheFile() async throws {
@@ -102,7 +102,7 @@ struct SendToClaudeTests {
         list.table.selectAll(nil)
         probe.controller.window?.makeFirstResponder(list.table)
         #expect(probe.keyboard.press("s", code: 1, .command))
-        #expect(await waitUntil { probe.input.hasPrefix("@a.ts @") && probe.input.contains("@src/b.ts ") && !probe.input.contains("@src/ ") })
+        #expect(await waitUntil { probe.input.hasPrefix(pasted("@a.ts ")) && probe.input.contains(pasted("@src/b.ts ")) && !probe.input.contains("@src/ ") })
     }
 
     @Test func oldAndNewLinesReadAsADiff() {
