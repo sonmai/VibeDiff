@@ -122,7 +122,7 @@ The two controls in the middle of the top choose how a change is shown and what 
 | ⌘2 / ⌘3 / ⌘4 | changes / pull requests / issues |
 | ⌥1 / ⌥2 / ⌥3 | show or hide the scripts / the git log / the terminal |
 | ⌘7 / ⌘8 | go to the code / chat |
-| ⌘T / ⇧⌘T | new chat, with the CLI used last / new terminal |
+| ⌘T / ⇧⌘T | new chat, with the CLI chosen last / new terminal |
 | ⌘+ | a new tab where the keyboard is: a chat, a terminal, or a file to choose |
 | ⇧⌘] / ⇧⌘[ | next / previous tab where the keyboard is: files, chats, or terminals and scripts |
 | ⌃⌘1 / ⌃⌘2 / ⌃⌘3 | Unified / Split / Full File |

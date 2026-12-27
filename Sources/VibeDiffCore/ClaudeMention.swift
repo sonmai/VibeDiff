@@ -2,7 +2,7 @@ import Foundation
 
 /// What a chat is given for a file, selected code, a pull request, a thread or an issue.
 public enum ClaudeMention {
-    /// Characters of a selection that are pasted; Claude can read the rest.
+    /// Characters of a selection that are pasted; the program can read the rest.
     static let textLimit = 20_000
 
     /// `@src/cart.ts `; a path with a space is quoted.
@@ -28,14 +28,14 @@ public enum ClaudeMention {
         String(String.UnicodeScalarView(text.unicodeScalars.map { $0 == "\n" ? $0 : CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0 }))
     }
 
-    /// A thread, for the user to say what Claude should do about it.
+    /// A thread, for the user to say what the chat should do about it.
     public static func thread(_ thread: PullRequestThread, of pull: PullRequestDetails) -> String {
         let lines = thread.spot.lines, place = lines.count > 1 ? "lines \(lines.lowerBound) to \(lines.upperBound)" : "line \(lines.lowerBound)"
         let said = plain(thread.comments.map { "\($0.author): \($0.body)" }.joined(separator: "\n\n")), cut = said.count > textLimit ? said.prefix(textLimit) + "\n[cut here]" : said[...]
         return "Review comment on \(place) of \(plain(thread.spot.path)) in \(pull.id.service.request) \(pull.id.label):\n```\n\(cut)\n```\n"
     }
 
-    /// Not sent: the user says what Claude should do with it.
+    /// Not sent: the user says what the chat should do with it.
     public static func pullRequest(_ pull: PullRequestDetails) -> String {
         func plain(_ text: String) -> String { Self.plain(text).replacingOccurrences(of: "\n", with: " ") }
         let service = pull.id.service, title = plain(String(pull.summary.title.prefix(200)))
@@ -47,7 +47,7 @@ public enum ClaudeMention {
         plain("\(command) \(issue.number): \(issue.title.prefix(300))").replacingOccurrences(of: "\n", with: " ")
     }
 
-    /// For the user to say what Claude should do about it.
+    /// For the user to say what the chat should do about it.
     public static func issue(_ details: LinearDetails) -> String {
         func line(_ text: String) -> String { plain(text).replacingOccurrences(of: "\n", with: " ") }
         let issue = details.issue, head = "Linear issue \(line(issue.number)) \u{201C}\(line(String(issue.title.prefix(300))))\u{201D}, \(line(issue.url.absoluteString))"

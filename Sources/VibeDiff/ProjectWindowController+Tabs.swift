@@ -46,7 +46,7 @@ extension ProjectWindowController {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    /// For the user to say what Claude should look at; nothing is sent.
+    /// For the user to say what the chat should look at; nothing is sent.
     func sendToClaude(_ text: String) {
         showSidePane(nil)
         chat.paste(text)

@@ -1,7 +1,7 @@
 import AppKit
 import VibeDiffCore
 
-/// What is selected, for a message to Claude.
+/// What is selected, for a message to the chat.
 struct SelectedCode: Equatable {
     /// From 1.
     let lines: ClosedRange<Int>

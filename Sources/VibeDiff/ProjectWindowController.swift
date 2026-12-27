@@ -369,7 +369,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     var terminal: TerminalViewController { panel.terminal }
     var hasRunningCommand: Bool { panel.hasRunningCommand }
 
-    /// `chat`: nil finds the real `claude` as the login shell has it.
+    /// `chat`: nil finds the real program as the login shell has it.
     init(folder: URL, startupCommand: String? = nil, chat launcher: ClaudeLaunch.Launcher? = nil,
          storage: KeyValueStorage = UserDefaults.standard, monitor: AccountMonitor = AccountMonitor(), reviews: ReviewMonitors = ReviewMonitors(),
          linear: LinearMonitor = LinearMonitor()) {
@@ -810,7 +810,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
 
     private(set) var isClosing = false
 
-    /// Ends the shells, the scripts and every Claude Code, without closing the window; the caller finishes them.
+    /// Ends the shells, the scripts and every chat, without closing the window; the caller finishes them.
     func shutdown() -> [ProcessTeardown] {
         isClosing = true
         model.saveText()

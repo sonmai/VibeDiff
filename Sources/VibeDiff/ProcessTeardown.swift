@@ -2,7 +2,7 @@ import Dispatch
 import Darwin
 import VibeDiffCore
 
-/// The processes a closed window leaves behind: a shell and its foreground job, or Claude Code and what it started.
+/// The processes a closed window leaves behind: a shell and its foreground job, or a chat's program and what it started.
 nonisolated struct ProcessTeardown: Sendable {
     static let gracePeriod = 0.5
 
