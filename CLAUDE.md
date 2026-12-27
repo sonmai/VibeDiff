@@ -159,6 +159,6 @@ This is Jervis, a fork of VibeDiff. `main` only follows upstream and gets no com
 - While working on a change, run only the suites it touches: `make test FILTER=<Suite>`, or a regular expression such as `FILTER='AgentKindTests|AgentInputTests'`.
 - Run the whole suite once per change before it is merged into `jervis`, not before every commit.
 - To see a new test fail, filter to that test: a failing wait takes up to a minute per expectation.
-- The three tests of `CodeViewPixelTests` that depend on the machine's rendering run only on request, with `make test PIXELS=1`; add `FILTER=CodeViewPixelTests` to run only that suite.
+- What depends on the machine's rendering in `CodeViewPixelTests` runs only on request, with `make test PIXELS=1`: `explicitRangeColorsStillWin`, `cachedLinesFollowTheAppearanceOfTheView` and the light case of `textNumbersSignsAndFoldLabelUseTheThemeColors`; add `FILTER=CodeViewPixelTests` to run only that suite. The tests that `PIXELS=1` enables can fail where the machine renders differently, and such a failure is expected there.
 - Popup checks in `AccountTests` and `GitWindowTests` can fail in a whole run on a loaded Mac and pass alone: rerun the suite alone before treating one as a failure.
 - Never run two test runs at once.

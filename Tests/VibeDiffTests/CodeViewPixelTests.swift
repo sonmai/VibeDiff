@@ -44,7 +44,7 @@ struct CodeViewPixelTests {
         return (rep, CGFloat(rep.pixelsWide) / view.visibleRect.width, appearance)
     }
 
-    @Test(.enabled(if: checksRenderedColors), arguments: [NSAppearance.Name.darkAqua, .aqua])
+    @Test(arguments: checksRenderedColors ? [NSAppearance.Name.darkAqua, .aqua] : [.darkAqua])
     func textNumbersSignsAndFoldLabelUseTheThemeColors(_ name: NSAppearance.Name) {
         let fixture = CodeFixture(width: 900, height: 400)
         fixture.show(CodeFixture.sample(["let value = 1", "keep going"]))
