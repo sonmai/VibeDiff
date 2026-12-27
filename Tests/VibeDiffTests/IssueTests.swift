@@ -142,20 +142,30 @@ struct IssueTests {
         click(issue.claudeButton)
         #expect(await waitUntil { StandIn.input(in: standIns.url) == description + description })
 
-        fixture.storage.write("/mine", "VibeDiff.linearCommand.\(controller.project.path)")
-        click(issue.claudeButton)
-        let sent = description + description + pasted("/mine TEA-7: Count cups")
-        #expect(await waitUntil { StandIn.input(in: standIns.url) == sent })
-
         // Now the running chat's account knows the skill, and the project's does not.
-        let workChat = controller.rightPane.newChat(.claude)
+        // The first stand-in goes on writing to the file it has open, so the next one gets an `input` of its own.
+        let firstInput = standIns.url.appendingPathComponent("input-first")
+        try FileManager.default.moveItem(at: standIns.url.appendingPathComponent("input"), to: firstInput)
+        func inputOfFirst() -> String? { try? String(contentsOf: firstInput, encoding: .utf8) }
+        let workChat = controller.rightPane.newChat(.claude), detected = pasted("/linear-task TEA-7: Count cups")
         #expect(await waitUntil { workChat.isRunning })
         controller.use(nil)
         controller.rightPane.show(workChat)
         #expect(workChat.account != nil && controller.accounts.chosen(for: controller.project) == nil)
+        click(issue.claudeButton)
+        #expect(await waitUntil { StandIn.input(in: standIns.url) == detected })
+        #expect(inputOfFirst() == description + description)
+
+        controller.rightPane.show(chat)
+        fixture.storage.write("/mine", "VibeDiff.linearCommand.\(controller.project.path)")
+        click(issue.claudeButton)
+        let sent = description + description + pasted("/mine TEA-7: Count cups")
+        #expect(await waitUntil { inputOfFirst() == sent })
+
+        controller.rightPane.show(workChat)
         #expect(try await clearCommand(\.commandField, showing: "/mine").command == "")
         click(issue.claudeButton)
-        #expect(await waitUntil { StandIn.input(in: standIns.url) == sent + description })
+        #expect(await waitUntil { StandIn.input(in: standIns.url) == detected + description })
     }
 
     @Test func aBranchForAnIssue() async throws {
