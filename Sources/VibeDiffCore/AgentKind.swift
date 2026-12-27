@@ -1,4 +1,5 @@
 import Foundation
+import RegexBuilder
 
 /// The command line program that a chat runs.
 public enum AgentKind: String, CaseIterable, Sendable {
@@ -43,9 +44,11 @@ public enum AgentKind: String, CaseIterable, Sendable {
     /// What Claude Code titles the terminal before the conversation has a name.
     public func isStartupPlaceholder(_ name: String) -> Bool { self == .claude && name == "Claude Code" }
 
+    private static var actionRequiredMark: Regex<Substring> { /\[ [!.] \] Action Required/ }
+
     /// Codex reports a question only in its title.
     public func asksQuestion(inTitle title: String) -> Bool {
-        self == .codex && title.prefixMatch(of: /\[ [!.] \] Action Required/) != nil
+        self == .codex && title.prefixMatch(of: Self.actionRequiredMark) != nil
     }
 
     /// nil when the title names no conversation; the tab then keeps the name it shows.
@@ -57,7 +60,14 @@ public enum AgentKind: String, CaseIterable, Sendable {
             name = String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
         case .codex:
             // `<spinner or Action Required> <conversation> | <project>`; the project alone before there is a name.
-            let rest = title.replacing(/^([\u{2800}-\u{28FF}] |\[ [!.] \] Action Required \| )/, with: "")
+            let mark = Regex {
+                Anchor.startOfSubject
+                ChoiceOf {
+                    Regex { /[\u{2800}-\u{28FF}]/; " " }
+                    Regex { Self.actionRequiredMark; " | " }
+                }
+            }
+            let rest = title.replacing(mark, with: "")
             guard let end = rest.range(of: " | ", options: .backwards) else { return nil }
             name = String(rest[..<end.lowerBound])
         }

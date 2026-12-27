@@ -244,11 +244,16 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         }
     }
 
+    private var run: AgentActivity.Run {
+        if problem != nil { return .ended }
+        guard let process = start.process else { return .notStarted }
+        return process.isAlive ? .running : .ended
+    }
+
     /// True when it changed.
     @discardableResult
     private func updateActivity() -> Bool {
         updateSeenDelay()
-        let run: AgentActivity.Run = if problem != nil { .ended } else if let process = start.process { process.isAlive ? .running : .ended } else { .notStarted }
         let new = AgentActivity(of: kind, run, reports: start.reports, title: start.rawTitle, isFinishedTurnSeen: start.isFinishedTurnSeen || isLookedAt())
         guard new != activity else { return false }
         activity = new
