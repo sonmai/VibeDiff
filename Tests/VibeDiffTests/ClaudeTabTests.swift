@@ -294,6 +294,13 @@ struct ClaudeTabTests {
         checks.run()
         #expect(checks.waiting.isEmpty)
         #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
+        // A prompt after readiness holds nothing back while pastes are taken.
+        probe.say([.report(state: "blocked", kind: "permission")])
+        try #require(await waitUntil { probe.reports.map(\.state) == [.blocked] })
+        await probe.mainQueueDrained()
+        #expect(await probe.refusals { probe.chat.paste("third") } == 0)
+        #expect(await waitUntil { probe.input == ["first", "second", "third"].map(pasted).joined() })
+        #expect(probe.reports.map(\.state) == [.blocked])
     }
 
     @Test func aPromptTheTabHasNotHeardOfHoldsTheText() async throws {
