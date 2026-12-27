@@ -251,7 +251,7 @@ extension ProjectWindowController {
     @objc func showProjectSettings(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return NSSound.beep() }
         var usualCommands: [AgentKind: String] = [:]
-        for kind in AgentKind.allCases { usualCommands[kind] = knownIssueCommand(for: kind, account: accounts.chosen(for: project)) }
+        for kind in AgentKind.allCases { usualCommands[kind] = knownIssueCommand(for: kind, account: shownAccount) }
         let content = ProjectSettingsSheet(name: model.repositoryName, linear: project.linear, usualCommands: usualCommands, isConnected: linear.isConnected) { [linear] in try await linear.projects() }
         let sheet = NSWindow(contentViewController: content)
         sheet.styleMask = [.titled]

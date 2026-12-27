@@ -117,14 +117,17 @@ struct IssueTests {
         click(issue.claudeButton)
         #expect(await waitUntil { StandIn.input(in: codex) == command })
 
-        controller.showProjectSettings(nil)
-        let sheet = try #require(controller.window?.attachedSheet), settings = try #require(sheet.contentViewController as? ProjectSettingsSheet)
-        #expect(settings.codexCommandField.stringValue == "$linear-task")
-        settings.codexCommandField.stringValue = ""
-        settings.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: settings.codexCommandField))
-        #expect(ProjectStore(storage: fixture.storage, path: controller.project.path).linear.commandCodex == "")
-        click(settings.doneButton)
-        #expect(await waitUntil { controller.window?.attachedSheet == nil })
+        func clearCommand(_ field: KeyPath<ProjectSettingsSheet, NSTextField>, showing shown: String) async throws -> LinearSettings {
+            controller.showProjectSettings(nil)
+            let sheet = try #require(controller.window?.attachedSheet), settings = try #require(sheet.contentViewController as? ProjectSettingsSheet)
+            #expect(settings[keyPath: field].stringValue == shown)
+            settings[keyPath: field].stringValue = ""
+            settings.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: settings[keyPath: field]))
+            click(settings.doneButton)
+            #expect(await waitUntil { controller.window?.attachedSheet == nil })
+            return ProjectStore(storage: fixture.storage, path: controller.project.path).linear
+        }
+        #expect(try await clearCommand(\.codexCommandField, showing: "$linear-task").commandCodex == "")
         click(issue.claudeButton)
         #expect(await waitUntil {
             let input = StandIn.input(in: codex)
@@ -141,7 +144,18 @@ struct IssueTests {
 
         fixture.storage.write("/mine", "VibeDiff.linearCommand.\(controller.project.path)")
         click(issue.claudeButton)
-        #expect(await waitUntil { StandIn.input(in: standIns.url) == description + description + pasted("/mine TEA-7: Count cups") })
+        let sent = description + description + pasted("/mine TEA-7: Count cups")
+        #expect(await waitUntil { StandIn.input(in: standIns.url) == sent })
+
+        // Now the running chat's account knows the skill, and the project's does not.
+        let workChat = controller.rightPane.newChat(.claude)
+        #expect(await waitUntil { workChat.isRunning })
+        controller.use(nil)
+        controller.rightPane.show(workChat)
+        #expect(workChat.account != nil && controller.accounts.chosen(for: controller.project) == nil)
+        #expect(try await clearCommand(\.commandField, showing: "/mine").command == "")
+        click(issue.claudeButton)
+        #expect(await waitUntil { StandIn.input(in: standIns.url) == sent + description })
     }
 
     @Test func aBranchForAnIssue() async throws {

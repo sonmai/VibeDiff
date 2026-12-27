@@ -31,7 +31,7 @@ extension ProjectWindowController {
     }
 
     /// A Claude chat may have begun with another account than the project has now; a Codex chat has none.
-    private var shownAccount: ClaudeAccount? { chat.kind == .claude ? chat.account : accounts.chosen(for: project) }
+    var shownAccount: ClaudeAccount? { chat.kind == .claude ? chat.account : accounts.chosen(for: project) }
 
     private func showStatus() {
         let account = shownAccount, login = monitor[account].login.map { ": " + Self.text($0) } ?? ""
