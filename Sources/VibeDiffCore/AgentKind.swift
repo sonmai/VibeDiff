@@ -43,6 +43,11 @@ public enum AgentKind: String, CaseIterable, Sendable {
     /// What Claude Code titles the terminal before the conversation has a name.
     public func isStartupPlaceholder(_ name: String) -> Bool { self == .claude && name == "Claude Code" }
 
+    /// Codex reports a question only in its title.
+    public func asksQuestion(inTitle title: String) -> Bool {
+        self == .codex && title.prefixMatch(of: /\[ [!.] \] Action Required/) != nil
+    }
+
     /// nil when the title names no conversation; the tab then keeps the name it shows.
     public func conversationName(inTitle title: String) -> String? {
         let name: String
