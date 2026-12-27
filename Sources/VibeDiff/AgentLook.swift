@@ -16,3 +16,14 @@ extension AgentKind {
         }
     }
 }
+
+extension AgentActivity {
+    var status: TabBar.Status {
+        switch self {
+        case .none, .idle: .none
+        case .working: .active
+        case .waiting: .waiting
+        case .failed: .failed
+        }
+    }
+}

@@ -67,6 +67,10 @@ final class ClaudeProbe {
     var reports: [TerminalProgramStatus] { chat.terminalView?.programStatusRecords ?? [] }
     var pid: pid_t? { (chat.terminalView?.process?.shellPid).flatMap { $0 > 1 ? $0 : nil } }
 
+    func status(of chat: ClaudeTab) throws -> TabBar.Status {
+        try #require(controller.rightPane.bar.tabs.first { $0.item.id == ObjectIdentifier(chat) }).item.status
+    }
+
     /// Runs `body` and returns how often the chat refused a text meanwhile.
     func refusals(_ body: () async -> Void) async -> Int {
         let before = chat.onRefuse
@@ -517,10 +521,18 @@ struct ClaudeTabTests {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
         try #require(await probe.isReady())
+        probe.say([.report(state: "working")])
+        try #require(await waitUntil { probe.chat.activity == .working })
         probe.end(3)
         #expect(await waitUntil { probe.chat.problem == "Claude Code ended with code 3." })
-        #expect(probe.controller.rightPane.bar.tabs.first?.item.status == .failed)
+        // The terminal drops the record of work by itself.
+        try #require(await waitUntil { probe.reports.isEmpty })
+        await probe.mainQueueDrained()
+        #expect(probe.chat.activity == .failed)
+        #expect(try probe.status(of: probe.chat) == .failed)
         try probe.startAgain()
+        #expect(probe.chat.activity == .none)
+        #expect(try probe.status(of: probe.chat) == .none)
         #expect(await waitUntil { probe.arguments == ["--continue"] })
     }
 
@@ -556,6 +568,8 @@ struct ClaudeTabTests {
         probe.chat.paste("first")
         probe.controller.continueLastConversation(nil)
         try #require(await waitUntil { probe.chat.problem == "Claude Code ended with code 127." })
+        #expect(probe.chat.activity == .failed)
+        #expect(try probe.status(of: probe.chat) == .failed)
         _ = try FakeClaude().install(in: probe.folder(of: .claude))
         try probe.startAgain()
         try #require(await probe.launched())
@@ -570,6 +584,8 @@ struct ClaudeTabTests {
         probe.chat.paste("first")
         probe.controller.showSidePane(nil)
         try #require(await waitUntil { probe.chat.problem?.hasPrefix("Claude Code was not found.") == true })
+        #expect(probe.chat.activity == .failed)
+        #expect(try probe.status(of: probe.chat) == .failed)
         _ = try FakeClaude().install(in: probe.folder(of: .claude))
         try probe.startAgain()
         try #require(await probe.launched())
@@ -592,18 +608,74 @@ struct ClaudeTabTests {
         #expect(probe.launches == [[], ["--continue"]])
     }
 
-    @Test func everyTitleIsKeptAndOnlyANewNameIsTold() async throws {
+    @Test func everyTitleIsKeptAndOnlyANewNameOrActivityIsTold() async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
         probe.show(.codex)
         try #require(await probe.started())
+        try #require(await waitUntil { probe.chat.activity == .idle })
         let tellPane = probe.chat.onChange
         var told = 0
         probe.chat.onChange = { told += 1; tellPane?() }
-        let title = "[ ! ] Action Required | Fix the coupon | shop"
-        probe.say([.title(title)])
-        #expect(await waitUntil { probe.chat.rawTitle == title })
-        #expect(probe.chat.conversationTitle == "Fix the coupon" && told == 0)
+        func arrives(_ title: String) async -> Bool {
+            probe.say([.title(title)])
+            return await waitUntil { probe.chat.rawTitle == title }
+        }
+        try #require(await arrives("\u{280B} Fix the coupon | shop"))
+        #expect(told == 0)
+        try #require(await arrives("[ ! ] Action Required | Fix the coupon | shop"))
+        #expect(told == 1)
+        try #require(await arrives("[ . ] Action Required | Fix the coupon | shop"))
+        #expect(told == 1)
+        // Another reason to wait is told although the dot stays.
+        probe.say([.report(state: "blocked", kind: "permission")])
+        try #require(await waitUntil { probe.chat.activity == .waiting(.approval) })
+        #expect(told == 2)
+        #expect(probe.chat.conversationTitle == "Fix the coupon")
+    }
+
+    @Test func theDotFollowsWhatTheProgramReports() async throws {
+        let probe = try ClaudeProbe(codex: FakeCodex(opening: FakeCodex.untrusted))
+        defer { probe.tearDown() }
+        probe.show(.codex)
+        let chat = probe.chat
+        #expect(chat.activity == .none)
+        try #require(await probe.launched())
+        try #require(await waitUntil { chat.activity == .waiting(.approval) })
+        #expect(try probe.status(of: chat) == .waiting)
+        let steps: [([TerminalSignal], AgentActivity, TabBar.Status)] = [
+            ([.clear(id: "startup/trust")], .none, .none),
+            ([.report(state: "idle")], .idle, .none),
+            ([.report(state: "working")], .working, .active),
+            // Codex reports nothing when it asks; only its title changes.
+            ([.title("[ ! ] Action Required | Fix the coupon | shop")], .waiting(.question), .waiting),
+            ([.title("\u{280B} Fix the coupon | shop")], .working, .active),
+            ([.report(state: "done")], .waiting(.finished), .waiting),
+            ([.report(state: "error")], .failed, .failed),
+            ([.report(state: "blocked", kind: "question")], .waiting(.question), .waiting),
+        ]
+        for (signals, activity, status) in steps {
+            probe.say(signals)
+            try #require(await waitUntil { chat.activity == activity }, "\(activity)")
+            #expect(try probe.status(of: chat) == status, "\(activity)")
+        }
+    }
+
+    @Test func aQuestionEndsWithItsProgram() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        probe.show(.codex)
+        try #require(await probe.started())
+        probe.say([.title("[ ! ] Action Required | Fix the coupon | shop")])
+        try #require(await waitUntil { probe.chat.activity == .waiting(.question) })
+        probe.end(0)
+        try #require(await waitUntil { probe.chat.activity == .failed })
+        _ = try FakeCodex(opening: [.pasteOn]).install(in: probe.folder(of: .codex))
+        try probe.startAgain()
+        try #require(await probe.launched(2))
+        try #require(await waitUntil { probe.takesPastes == true })
+        await probe.mainQueueDrained()
+        #expect(probe.chat.activity == .none)
     }
 
     @Test(arguments: [(AgentKind.claude, "New Codex Chat"), (.codex, "New Claude Chat")])

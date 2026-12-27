@@ -158,7 +158,7 @@ final class RightPaneViewController: NSViewController {
         guard isViewLoaded else { return }
         onChange()
         bar.show(chats.map { chat in
-            .init(id: ObjectIdentifier(chat), title: title(chat), status: chat.problem != nil ? .failed : .none,
+            .init(id: ObjectIdentifier(chat), title: title(chat), status: chat.activity.status,
                   icon: chat.kind.icon, kind: chat.kind.displayName)
         }, shown: ObjectIdentifier(current))
     }

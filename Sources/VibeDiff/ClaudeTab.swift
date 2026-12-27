@@ -10,6 +10,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private final class Start {
         var process: ProcessRecord?
         var rawTitle = ""
+        var reports: [AgentReport] = []
         var hasRootRecord = false
         var hasBeenReady = false
         var hasNamedConversation = false
@@ -26,7 +27,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private let host = NSView()
     private let bar = NSStackView()
     private let barLabel = NSTextField(labelWithString: "")
-    /// The title, the run or the account changed.
+    /// The title, the activity, the run or the account changed.
     var onChange: (() -> Void)?
     /// A text was sent that the program cannot take now.
     var onRefuse: () -> Void = { NSSound.beep() }
@@ -45,6 +46,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     /// Not SwiftTerm's `running`, which stays true while it reads the last output of a program that has ended.
     var isRunning: Bool { start.process?.isAlive ?? false }
     private(set) var problem: String?
+    /// As its listeners were last told.
+    private(set) var activity = AgentActivity.none
     /// What the CLI calls the conversation, in the terminal's title.
     private(set) var conversationTitle = ""
     /// Of the current start, as the program sent it.
@@ -147,6 +150,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     private func launch(_ session: ClaudeLaunch.Session) {
         let start = Start()
         self.start = start
+        problem = nil
+        if updateActivity() { onChange?() }
         let kind = kind, account = account
         Task { [weak self, launcher] in
             let result = await launcher(kind, session)
@@ -167,7 +172,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
                                           environment: environment.map { "\($0.key)=\($0.value)" },
                                           execName: kind.executableName, currentDirectory: launch.folder.path)
                 start.process = ProcessRecord(terminalView.process.shellPid)
-                problem = nil
+                updateActivity()
             case .failure:
                 let other = kind.other
                 fail("\(kind.displayName) was not found. Install it, or check that your shell\u{2019}s PATH includes it. For \(other.displayName), choose \(other.newChatTitle) in the File menu.")
@@ -198,8 +203,19 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
 
     private func fail(_ message: String) {
         problem = message
+        updateActivity()
         barLabel.stringValue = message
         bar.isHidden = false
+    }
+
+    /// True when it changed.
+    @discardableResult
+    private func updateActivity() -> Bool {
+        let run: AgentActivity.Run = if problem != nil { .ended } else if let process = start.process { process.isAlive ? .running : .ended } else { .notStarted }
+        let new = AgentActivity(of: kind, run, reports: start.reports, title: start.rawTitle, isFinishedTurnSeen: false)
+        guard new != activity else { return false }
+        activity = new
+        return true
     }
 
     /// Releases the terminal; the caller hangs up the CLI with the teardown, and escalates for what survives.
@@ -278,6 +294,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
         guard source === terminalView, isRunning else { return }
         start.rawTitle = title
+        var isNews = updateActivity()
+        defer { if isNews { onChange?() } }
         guard let name = kind.conversationName(inTitle: title) else { return }
         let isPlaceholder = kind.isStartupPlaceholder(name)
         if !isPlaceholder { start.hasNamedConversation = true }
@@ -285,12 +303,14 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         // Until a restart names its conversation, the name the tab has stays; after `/clear` it goes.
         guard !isPlaceholder || start.hasNamedConversation || conversationTitle.isEmpty else { return }
         conversationTitle = name
-        onChange?()
+        isNews = true
     }
 
     /// `records` are all there are, not only those that changed.
     func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
         guard source === terminalView, isRunning else { return }
+        start.reports = records.map { AgentReport($0) }
+        if updateActivity() { onChange?() }
         guard !start.hasRootRecord, records.contains(where: \.id.isEmpty) else { return }
         start.hasRootRecord = true
         if kind.readySign == .rootReport { checkReadiness(of: start) }
@@ -307,5 +327,25 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         guard !isShutDown, source === terminalView else { return }
         fail("\(kind.displayName) could not start: \(TerminalViewController.reason(error))")
         onChange?()
+    }
+}
+
+private extension AgentReport {
+    init(_ record: TerminalProgramStatus) {
+        let state: State = switch record.state {
+        case .idle: .idle
+        case .working: .working
+        case .done: .done
+        case .blocked: .blocked
+        case .error: .error
+        }
+        let kind: Kind? = record.kind.map {
+            switch $0 {
+            case .permission: .permission
+            case .question: .question
+            case .auth: .auth
+            }
+        }
+        self.init(id: record.id, state: state, kind: kind)
     }
 }
