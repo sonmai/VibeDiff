@@ -52,12 +52,12 @@ extension ProjectWindowController {
 
     // MARK: To Claude
 
-    func knownIssueCommand(for kind: AgentKind) -> String? {
-        kind.issueCommand(home: accounts.home, root: model.root?.path, configFolder: accounts.chosen(for: project)?.folder)
+    func knownIssueCommand(for kind: AgentKind, account: ClaudeAccount?) -> String? {
+        kind.issueCommand(home: accounts.home, root: model.root?.path, configFolder: account?.folder)
     }
 
     private func sendToClaude(_ details: LinearDetails) {
-        let command = project.linear.command(for: chat.kind) ?? knownIssueCommand(for: chat.kind) ?? ""
+        let command = project.linear.command(for: chat.kind) ?? knownIssueCommand(for: chat.kind, account: chat.account) ?? ""
         sendToClaude(command.isEmpty ? ClaudeMention.issue(details) : ClaudeMention.issue(details.issue, for: command))
     }
 

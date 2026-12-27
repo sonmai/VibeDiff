@@ -106,7 +106,11 @@ struct IssueTests {
         click(issue.claudeButton)
         #expect(controller.isOnIssues && controller.chat === chat && !controller.split.sideItem.isCollapsed && controller.focusedArea == .chat)
         // The skill is Codex's, so Claude Code gets the description.
-        #expect(await waitUntil { StandIn.input(in: standIns.url).hasPrefix("\u{1B}[200~Linear issue TEA-7") })
+        #expect(await waitUntil {
+            let input = StandIn.input(in: standIns.url)
+            return input.hasPrefix("\u{1B}[200~Linear issue TEA-7") && input.hasSuffix("\u{1B}[201~")
+        })
+        let description = StandIn.input(in: standIns.url)
 
         let codex = standIns.url.appendingPathComponent("codex"), command = pasted("$linear-task TEA-7: Count cups")
         controller.rightPane.newChat(.codex)
@@ -126,6 +130,18 @@ struct IssueTests {
             let input = StandIn.input(in: codex)
             return input.hasPrefix(command + "\u{1B}[200~Linear issue TEA-7") && input.contains("Counts the **cups**.") && input.hasSuffix("\u{1B}[201~")
         })
+
+        // The project's new account knows the skill; the running chat keeps its own, which does not.
+        fixture.write(".claude-work/skills/linear-task/SKILL.md", "")
+        controller.use(controller.accounts.add("Work"))
+        controller.rightPane.show(chat)
+        #expect(chat.account == nil && controller.project.account != nil)
+        click(issue.claudeButton)
+        #expect(await waitUntil { StandIn.input(in: standIns.url) == description + description })
+
+        fixture.storage.write("/mine", "VibeDiff.linearCommand.\(controller.project.path)")
+        click(issue.claudeButton)
+        #expect(await waitUntil { StandIn.input(in: standIns.url) == description + description + pasted("/mine TEA-7: Count cups") })
     }
 
     @Test func aBranchForAnIssue() async throws {
