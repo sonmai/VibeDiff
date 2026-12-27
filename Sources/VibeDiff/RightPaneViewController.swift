@@ -12,6 +12,8 @@ final class RightPaneViewController: NSViewController {
     private(set) var current: ClaudeTab
     /// A chat came, went or does something else.
     var onChange: () -> Void = {}
+    /// Whether the user looks at the chat that is shown.
+    var isShownLookedAt: () -> Bool = { false }
     /// Of the shown chat.
     let accountButton = HeaderButton(icon: .letters, label: "Claude account", fontSize: 13, weight: .medium, inset: 5)
     private(set) lazy var bar = TabBar(addTitle: "New Chat", label: "Chats", trailing: accountButton)
@@ -32,6 +34,10 @@ final class RightPaneViewController: NSViewController {
     private func add(_ chat: ClaudeTab, at index: Int? = nil) {
         chats.insert(chat, at: index ?? chats.count)
         chat.onChange = { [weak self] in self?.showTabs() }
+        chat.isLookedAt = { [weak self, weak chat] in
+            guard let self, let chat else { return false }
+            return chat === current && isShownLookedAt()
+        }
     }
 
     override func loadView() {
@@ -105,6 +111,7 @@ final class RightPaneViewController: NSViewController {
         current = chat
         if isViewLoaded { showOnly(chat, in: container) }
         showTabs()
+        lookingMayHaveChanged()
         if starts { startShown() }
     }
 
@@ -162,6 +169,8 @@ final class RightPaneViewController: NSViewController {
                   icon: chat.kind.icon, kind: chat.kind.displayName)
         }, shown: ObjectIdentifier(current))
     }
+
+    func lookingMayHaveChanged() { chats.forEach { $0.lookingMayHaveChanged() } }
 
     func focus() { current.focus() }
     var hasFocus: Bool { current.hasFocus }

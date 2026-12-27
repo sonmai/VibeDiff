@@ -136,6 +136,31 @@ final class HeldChecks {
     }
 }
 
+/// Says whether the app is active and the window key, and tells the window as AppKit would. It begins with neither.
+@MainActor
+final class Attention {
+    private weak var controller: ProjectWindowController?
+    private var isAppActive = false, isWindowKey = false
+
+    init(_ controller: ProjectWindowController) {
+        self.controller = controller
+        controller.isAppActive = { self.isAppActive }
+        controller.isWindowKey = { self.isWindowKey }
+    }
+
+    func app(isActive: Bool) {
+        isAppActive = isActive
+        NotificationCenter.default.post(name: isActive ? NSApplication.didBecomeActiveNotification : NSApplication.didResignActiveNotification, object: nil)
+    }
+
+    func window(isKey: Bool) {
+        isWindowKey = isKey
+        let name = isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification
+        let notification = Notification(name: name, object: controller?.window)
+        if isKey { controller?.windowDidBecomeKey(notification) } else { controller?.windowDidResignKey(notification) }
+    }
+}
+
 /// Polls without giving up the main thread, so nothing reaches the tab meanwhile; false on timeout.
 @MainActor
 func holdMainThread(_ seconds: Double = 20, until condition: () -> Bool) -> Bool {

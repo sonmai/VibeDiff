@@ -363,6 +363,10 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     /// What the popover is about.
     var openSpot: ReviewMonitor.LineDraft?
     private var persistsFrame = false
+    /// Replaced in tests, as a test process never becomes the active app.
+    var isAppActive: () -> Bool = { NSApp.isActive }
+    lazy var isWindowKey: () -> Bool = { [weak self] in self?.window?.isKeyWindow == true }
+    var lookingObservers: [NSObjectProtocol] = []
 
     /// The chat and the terminal that are shown, or were last.
     var chat: ClaudeTab { rightPane.current }
@@ -437,6 +441,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         setUpScripts()
         setUpNode()
         setUpAccounts()
+        setUpLooking()
         setUpReviews()
         setUpIssues()
         let toolbar = NSToolbar(identifier: "VibeDiff.main")
@@ -465,7 +470,10 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         window.beforeEvent = { [weak self] in self?.handleSwitcher($0) ?? false }
         window.keepsOptionArrows = { [weak self] in self?.panel.hasFocus ?? false }
         persistsFrame = true
-        split.onCollapse = { [weak self] in self?.showSidebar() }
+        split.onCollapse = { [weak self] in
+            self?.showSidebar()
+            self?.rightPane.lookingMayHaveChanged()
+        }
         showSidebar()
         if store.showsTerminal { placePanel(withTerminal: true) }
         fileTabs.onFiles = { project.openFiles = $0 }
@@ -745,10 +753,12 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         model.retryIfNotOpened()
         lookForNews(isBack: true)
         onKey()
+        rightPane.lookingMayHaveChanged()
     }
     func windowDidResignKey(_ notification: Notification) {
         switcher.close()
         model.saveText()
+        rightPane.lookingMayHaveChanged()
     }
     func windowDidResize(_ notification: Notification) {
         fitBranch()
@@ -789,6 +799,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         authorTask?.cancel()
         stickyTask?.cancel()
         accountObservers.forEach(NotificationCenter.default.removeObserver)
+        lookingObservers.forEach(NotificationCenter.default.removeObserver)
         historyPanel?.close()
         commitPanel?.close()
         reviewScreen.review?.closeDiff()

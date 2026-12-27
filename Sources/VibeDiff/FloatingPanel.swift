@@ -7,6 +7,7 @@ class FloatingPanel: NSView {
     private var focus: FocusMemory?
     private var focusWatch: NSKeyValueObservation?
     var isOpen: Bool { superview != nil }
+    var onOpenOrClose: () -> Void = {}
 
     init(placeholder: String) {
         field = QueryField(placeholder: placeholder)
@@ -70,6 +71,7 @@ class FloatingPanel: NSView {
             NSLayoutConstraint.activate(placement(in: host))
             host.layoutSubtreeIfNeeded()
             didOpen()
+            onOpenOrClose()
         }
         window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
@@ -90,6 +92,7 @@ class FloatingPanel: NSView {
         if !restoringFocus, hadFocus { window?.makeFirstResponder(nil) }
         focus = nil
         didClose()
+        onOpenOrClose()
     }
 
     private var hasFocus: Bool {

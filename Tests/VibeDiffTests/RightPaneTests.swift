@@ -21,6 +21,51 @@ final class LaunchCounter {
 
 @Suite(.serialized) @MainActor
 struct RightPaneTests {
+    @Test func aFinishedTurnShowsNoDotWhileItsChatIsLookedAt() async throws {
+        let probe = try ClaudeProbe(FakeClaude(reports: [.report(state: "done")]))
+        defer { probe.tearDown() }
+        let controller = probe.controller!, pane = controller.rightPane, chat = probe.chat
+        let attention = Attention(controller)
+        // Held, so the turn stays unseen however long the test takes.
+        let delays = HeldChecks(seenOf: chat)
+        defer { withExtendedLifetime(delays) {} }
+        try #require(await probe.launched())
+        try #require(await waitUntil { chat.activity == .waiting(.finished) })
+        attention.window(isKey: true)
+        #expect(chat.activity == .waiting(.finished))
+        attention.app(isActive: true)
+        try #require(chat.activity == .idle)
+        #expect(try probe.status(of: chat) == .none)
+
+        let ways: [(name: String, leave: () -> Void, comeBack: () -> Void)] = [
+            ("another app", { attention.app(isActive: false) }, { attention.app(isActive: true) }),
+            ("another window", { attention.window(isKey: false) }, { attention.window(isKey: true) }),
+            ("the file finder", { controller.goToFile(nil) }, { controller.finder.close(restoringFocus: true) }),
+            ("Find in Files", { controller.showSearchPanel(nil) }, { controller.searchPanel.close(restoringFocus: true) }),
+            ("the hidden pane", { controller.toggleSidePane(nil) }, { controller.toggleSidePane(nil) }),
+            ("another tab", { controller.newClaudeChat(nil) }, { pane.bar.tabs[0].onChoose() }),
+            // Closing the tab in front brings the neighbour there.
+            ("a closed tab", { pane.show(pane.chats[1]) }, { click(pane.bar.tabs[1].closeButton) }),
+        ]
+        for way in ways {
+            way.leave()
+            try #require(await waitUntil { chat.activity == .waiting(.finished) }, "\(way.name)")
+            #expect(try probe.status(of: chat) == .waiting, "\(way.name)")
+            way.comeBack()
+            try #require(await waitUntil { chat.activity == .idle }, "\(way.name)")
+            #expect(try probe.status(of: chat) == .none, "\(way.name)")
+        }
+
+        // The delay that was running when Find in Files opened ends below it.
+        let running = delays.take()
+        #expect(!running.isEmpty)
+        controller.showSearchPanel(nil)
+        running.forEach { $0() }
+        pane.lookingMayHaveChanged()
+        #expect(chat.activity == .waiting(.finished))
+        #expect(try probe.status(of: chat) == .waiting)
+    }
+
     @Test func aWindowStartsWithOneChatAndNoTerminal() async {
         let fixture = WindowFixture()
         defer { fixture.tearDown() }
