@@ -38,9 +38,13 @@ struct AgentActivityTests {
     }
 
     @Test func otherwiseTheProgramItselfDecides() {
-        #expect(activity([.init(state: .working)]) == .working && activity([.init(state: .idle)]) == .idle && activity([.init(state: .error)]) == .failed)
-        #expect(activity([.init(state: .done)]) == .waiting(.finished) && activity([.init(state: .done)], seen: true) == .idle)
+        #expect(activity([.init(state: .working)]) == .working)
+        #expect(activity([.init(state: .idle)]) == .idle)
+        #expect(activity([.init(state: .error)]) == .failed)
+        #expect(activity([.init(state: .done)]) == .waiting(.finished))
+        #expect(activity([.init(state: .done)], seen: true) == .idle)
         #expect(activity([.init(state: .idle), .init(id: "agent", state: .working)]) == .idle)
-        #expect(activity([.init(id: "agent", state: .done)]) == .none && activity([]) == .none)
+        #expect(activity([.init(id: "agent", state: .done)]) == .none)
+        #expect(activity([]) == .none)
     }
 }

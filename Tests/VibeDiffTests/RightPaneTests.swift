@@ -56,12 +56,13 @@ struct RightPaneTests {
             #expect(try probe.status(of: chat) == .none, "\(way.name)")
         }
 
-        // The delay that was running when Find in Files opened ends below it.
+        // The delay that was running when Find in Files opened ends after it closed.
         let running = delays.take()
         #expect(!running.isEmpty)
         controller.showSearchPanel(nil)
+        controller.searchPanel.close(restoringFocus: true)
         running.forEach { $0() }
-        pane.lookingMayHaveChanged()
+        controller.showSearchPanel(nil)
         #expect(chat.activity == .waiting(.finished))
         #expect(try probe.status(of: chat) == .waiting)
     }
