@@ -155,4 +155,10 @@ This is Jervis, a fork of VibeDiff. `main` only follows upstream and gets no com
 
 - That check does not read the `Makefile`, and it skips any line that holds a `"VibeDiff.` string. After a merge also run `grep -n VibeDiff Makefile`, which must print only the `--product VibeDiff` line and the `cp .build/release/VibeDiff` line, and look at any new `"VibeDiff.` string that names something outside the settings database, such as a defaults suite, a keychain entry or a folder.
 - Build through `make`, not `swift build`: `make dependencies` checks the libraries out with LF even if git is set to `core.autocrlf=true`. It does not repair a checkout that has CRLF already: delete `.build` then.
-- Known failures of `make test` without any change of ours, on the Mac where the fork is made: four issues in `CodeViewPixelTests`, which read real pixels of the screen. Popup checks in `AccountTests` and `GitWindowTests` can fail in a full run: run the suite alone before looking for a cause.
+- Tests follow these rules; where they differ from the text above, this section holds.
+- While working on a change, run only the suites it touches: `make test FILTER=<Suite>`, or a regular expression such as `FILTER='AgentKindTests|AgentInputTests'`.
+- Run the whole suite once per change before it is merged into `jervis`, not before every commit.
+- To see a new test fail, filter to that test: a failing wait takes up to a minute per expectation.
+- The three tests of `CodeViewPixelTests` that depend on the machine's rendering run only on request, with `make test PIXELS=1`; add `FILTER=CodeViewPixelTests` to run only that suite.
+- Popup checks in `AccountTests` and `GitWindowTests` can fail in a whole run on a loaded Mac and pass alone: rerun the suite alone before treating one as a failure.
+- Never run two test runs at once.

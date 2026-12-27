@@ -237,7 +237,7 @@ final class WindowContentViewController: NSViewController {
     }
 }
 
-/// A window that leaves Option-Up and Option-Down to the terminal while it has the focus: `claude` and shells use them, and the menu would take them.
+/// A window that leaves Option-Up and Option-Down to the bottom panel while it has the focus: shells, and Claude Code or Codex run in them, use them, and the menu would take them.
 final class ProjectWindow: NSWindow {
     var keepsOptionArrows: () -> Bool = { false }
     /// Returns whether it took the event.
