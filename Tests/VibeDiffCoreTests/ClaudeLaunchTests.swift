@@ -31,14 +31,18 @@ struct ClaudeLaunchTests {
         }
     }
 
-    @Test func claudePathWins() throws {
+    @Test func theOverrideOfEachProgramWins() throws {
         let folder = try TemporaryFolder()
-        let claude = try folder.executable("chosen/claude")
+        let claude = try folder.executable("chosen/claude"), codex = try folder.executable("chosen/codex")
         let onPath = try folder.executable("path/claude")
+        _ = try folder.executable("path/codex")
         let environment = ["PATH": onPath.deletingLastPathComponent().path]
 
-        let chosen = ClaudeLaunch.prepare(.claude, folder: folder.url, session: .continueLast, environment: environment, executablePath: claude.path)
-        #expect(try chosen.get().executable.path == claude.path)
+        let overrides = ["ClaudePath": claude.path, "CodexPath": codex.path]
+        for (kind, program) in [(AgentKind.claude, claude), (.codex, codex)] {
+            let chosen = ClaudeLaunch.prepare(kind, folder: folder.url, session: .continueLast, environment: environment, executablePath: overrides[kind.pathOverrideKey])
+            #expect(try chosen.get().executable.path == program.path)
+        }
 
         let plain = folder.url.appendingPathComponent("plain")
         try "text".write(to: plain, atomically: true, encoding: .utf8)
