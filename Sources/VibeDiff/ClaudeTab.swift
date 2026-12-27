@@ -242,10 +242,9 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
 
     private func checkReadiness(of start: Start) {
         guard start === self.start, !start.hasBeenReady else { return }
-        // The terminal's own thread changes both and tells the tab later, so pastes have to be on before and after the records are read.
-        let tookPastes = takesPastes
-        let isBlocked = terminalView?.programStatusRecords.contains { $0.state == .blocked } ?? false
-        guard AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: tookPastes && takesPastes) else { return checkLater(start) }
+        // Reading the paste mode can wait for the terminal's thread, and a prompt can come or go meanwhile.
+        let wasBlocked = isBlocked, takesPastes = takesPastes
+        guard AgentInput.isReady(isRunning: isRunning, isBlocked: wasBlocked || isBlocked, takesPastes: takesPastes) else { return checkLater(start) }
         start.hasBeenReady = true
         anyStartWasReady = true
         let texts = queue
@@ -253,6 +252,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         texts.forEach(paste)
     }
 
+    private var isBlocked: Bool { terminalView?.programStatusRecords.contains { $0.state == .blocked } ?? false }
     private var takesPastes: Bool { terminalView?.terminalInputStateSnapshot()?.bracketedPasteMode == true }
 
     /// Into the input, as a paste: a line break does not send it. Waits for a program that is not ready yet.
