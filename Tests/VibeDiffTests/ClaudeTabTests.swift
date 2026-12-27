@@ -284,6 +284,31 @@ struct ClaudeTabTests {
         #expect(await waitUntil { probe.input == pasted("first") + pasted("second") })
     }
 
+    @Test func aPromptTheTabHasNotHeardOfHoldsTheText() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        let checks = HeldChecks(probe.chat)
+        probe.chat.paste("first")
+        try #require(await probe.launched())
+        try #require(await waitUntil { probe.takesPastes == true && checks.waiting.count == 1 })
+        // Without an await, so that the check runs before the report reaches the tab.
+        probe.say([.report(state: "blocked", kind: "permission")])
+        try #require(holdMainThread { probe.reports.map(\.state) == [.blocked] })
+        #expect(probe.takesPastes == true)
+        checks.run()
+        #expect(checks.waiting.count == 1)
+        probe.end(1)
+        try #require(await waitUntil { probe.chat.problem != nil })
+        #expect(probe.input.isEmpty)
+        checks.run()
+        try probe.startAgain()
+        try #require(await probe.launched(2))
+        #expect(probe.launches == [[], []])
+        try #require(await waitUntil { probe.takesPastes == true && checks.waiting.count == 1 })
+        checks.run()
+        #expect(await waitUntil { probe.input == pasted("first") })
+    }
+
     @Test func anyBlockedRecordHoldsTheText() async throws {
         let probe = try ClaudeProbe(FakeClaude(reports: [.report(state: "blocked", kind: "permission", id: "tool"), .report(state: "idle")]))
         defer { probe.tearDown() }

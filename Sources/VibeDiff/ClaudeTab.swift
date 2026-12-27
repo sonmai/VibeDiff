@@ -9,7 +9,6 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     /// What is known of one start of the program. The next start begins with a new one.
     private final class Start {
         var process: ProcessRecord?
-        var records: [TerminalProgramStatus] = []
         var rawTitle = ""
         var hasRootRecord = false
         var hasBeenReady = false
@@ -243,8 +242,10 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
 
     private func checkReadiness(of start: Start) {
         guard start === self.start, !start.hasBeenReady else { return }
-        let isBlocked = start.records.contains { $0.state == .blocked }
-        guard AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: takesPastes) else { return checkLater(start) }
+        // The terminal's own thread changes both and tells the tab later, so pastes have to be on before and after the records are read.
+        let tookPastes = takesPastes
+        let isBlocked = terminalView?.programStatusRecords.contains { $0.state == .blocked } ?? false
+        guard AgentInput.isReady(isRunning: isRunning, isBlocked: isBlocked, takesPastes: tookPastes && takesPastes) else { return checkLater(start) }
         start.hasBeenReady = true
         anyStartWasReady = true
         let texts = queue
@@ -284,7 +285,6 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     /// `records` are all there are, not only those that changed.
     func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
         guard source === terminalView, isRunning else { return }
-        start.records = records
         guard !start.hasRootRecord, records.contains(where: \.id.isEmpty) else { return }
         start.hasRootRecord = true
         if kind.readySign == .rootReport { checkReadiness(of: start) }
