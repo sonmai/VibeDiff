@@ -12,6 +12,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         var rawTitle = ""
         var hasRootRecord = false
         var hasBeenReady = false
+        var hasNamedConversation = false
     }
 
     let kind: AgentKind
@@ -277,9 +278,12 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
         guard source === terminalView, isRunning else { return }
         start.rawTitle = title
-        guard let name = kind.conversationName(inTitle: title), name != conversationTitle else { return }
-        // A restart shows the placeholder first; the name the tab has stays.
-        guard conversationTitle.isEmpty || !kind.isStartupPlaceholder(name) else { return }
+        guard let name = kind.conversationName(inTitle: title) else { return }
+        let isPlaceholder = kind.isStartupPlaceholder(name)
+        if !isPlaceholder { start.hasNamedConversation = true }
+        guard name != conversationTitle else { return }
+        // Until a restart names its conversation, the name the tab has stays; after `/clear` it goes.
+        guard !isPlaceholder || start.hasNamedConversation || conversationTitle.isEmpty else { return }
         conversationTitle = name
         onChange?()
     }

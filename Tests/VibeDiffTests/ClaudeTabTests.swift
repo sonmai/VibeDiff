@@ -192,8 +192,17 @@ struct ClaudeTabTests {
         #expect(await waitUntil { probe.takesPastes == true && probe.chat.rawTitle == unnamed })
         await probe.mainQueueDrained()
         #expect(title() == "Fix the coupon")
+        if kind == .claude {
+            // As after `/clear`: the resumed conversation has said its name, which the tab shows already.
+            probe.say([.title("\u{2733} Fix the coupon"), .title(unnamed)])
+            #expect(await waitUntil { title() == kind.newChatTitle })
+        }
         probe.say([.title(kind == .claude ? "\u{2733} Count cups" : "Count cups | shop")])
         #expect(await waitUntil { title() == "Count cups" })
+        if kind == .claude {
+            probe.say([.title(unnamed)])
+            #expect(await waitUntil { title() == kind.newChatTitle })
+        }
         if kind == .codex {
             // A conversation of Codex may be named after the program.
             probe.say([.title("Codex | shop")])
