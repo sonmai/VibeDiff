@@ -91,12 +91,9 @@ final class RightPaneViewController: NSViewController {
         onOpenedByUser(kind)
         let old = current
         guard old.kind != kind, let index = chats.firstIndex(where: { $0 === old }) else { return }
-        chats.remove(at: index)
-        old.onChange = nil
-        ProcessTeardown.finishLater(old.shutdown())
+        discard(old)
         add(makeChat(kind), at: index)
         show(chats[index])
-        drop(old)
     }
 
     /// In the shown chat while it has not started, else in a new tab.
@@ -128,13 +125,18 @@ final class RightPaneViewController: NSViewController {
     private func close(_ chat: ClaudeTab) {
         guard let index = chats.firstIndex(where: { $0 === chat }) else { return }
         let hadFocus = hasFocus
-        chats.remove(at: index)
-        chat.onChange = nil
-        ProcessTeardown.finishLater(chat.shutdown())
+        discard(chat)
         if chats.isEmpty { add(makeChat(chat.kind)) }
         if current === chat { show(chats[min(index, chats.count - 1)]) } else { showTabs() }
-        drop(chat)
         if hadFocus { focus() }
+    }
+
+    /// The caller shows another tab if this one was shown.
+    private func discard(_ chat: ClaudeTab) {
+        chats.removeAll { $0 === chat }
+        chat.onChange = nil
+        ProcessTeardown.finishLater(chat.shutdown())
+        drop(chat)
     }
 
     /// Claude chats that have not started change to the project's account; a running one keeps its own.

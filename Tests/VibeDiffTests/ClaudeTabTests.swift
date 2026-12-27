@@ -570,8 +570,17 @@ struct ClaudeTabTests {
         let label = try #require(find(NSTextField.self, in: controller.chat.view) { $0.stringValue == message })
         let whole = NSTextField(wrappingLabelWithString: message)
         whole.font = label.font
-        let needed = try #require(whole.cell).cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height
-        #expect(label.frame.height >= needed)
+        func isWhole() throws -> Bool {
+            let needed = try #require(whole.cell).cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height
+            return label.frame.height >= needed
+        }
+        #expect(try isWhole())
+
+        // And in the narrowest one.
+        controller.split.splitView.setPosition(controller.split.splitView.bounds.width - 280, ofDividerAt: 0)
+        controller.window?.layoutIfNeeded()
+        #expect(abs(controller.rightPane.view.frame.width - 280) < 2)
+        #expect(try isWhole())
     }
 
     @Test func closingAChatHangsUpItsClaudeCode() async throws {
@@ -598,6 +607,21 @@ struct ClaudeTabTests {
         click(try #require(probe.controller.rightPane.bar.tabs.first).closeButton)
         #expect(await waitUntil { ProcessRecord(child) == nil })
         #expect(StandIn.wasHungUp(in: folder))
+    }
+
+    @Test func aPidThatWentToAnotherProcessIsNotKilled() async throws {
+        let sleeper = Process()
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["30"]
+        try sleeper.run()
+        defer {
+            sleeper.terminate()
+            sleeper.waitUntilExit()
+        }
+        let now = try #require(ProcessRecord(sleeper.processIdentifier))
+        let gone = ProcessRecord(pid: now.pid, startSeconds: now.startSeconds - 1, startMicroseconds: now.startMicroseconds)
+        ProcessTeardown(shell: 0, group: nil, descendants: [gone]).forceKill()
+        #expect(await waitUntil(1) { ProcessRecord(now.pid) != now } == false)
     }
 
     @Test func quittingEndsWhatIgnoresTheHangUp() async throws {

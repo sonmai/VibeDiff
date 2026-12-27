@@ -66,7 +66,7 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         host.wantsLayer = true
 
         barLabel.lineBreakMode = .byWordWrapping
-        barLabel.maximumNumberOfLines = 4
+        barLabel.maximumNumberOfLines = 0
         barLabel.cell?.wraps = true
         barLabel.cell?.isScrollable = false
         barLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)

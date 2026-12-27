@@ -189,10 +189,15 @@ struct RightPaneTests {
         WindowLayoutStore(storage: fixture.storage).sideCollapsed = true
         let launches = LaunchCounter()
         let controller = fixture.open(command: nil, chat: launches.launcher)
-        let first = controller.chat
+        let pane = controller.rightPane
+        pane.newChat(.claude)
+        pane.newChat(.claude)
+        pane.show(pane.chats[1])
+        let before = pane.chats, shown = controller.chat
         if kind == .claude { controller.newClaudeChat(nil) } else { controller.newCodexChat(nil) }
-        #expect(controller.rightPane.chats.count == 1 && controller.chat.kind == kind)
-        #expect((controller.chat === first) == (kind == .claude) && controller.project.agent == kind)
+        #expect(pane.chats.count == 3 && pane.chats[0] === before[0] && pane.chats[2] === before[2])
+        #expect(controller.chat === pane.chats[1] && controller.chat.kind == kind)
+        #expect((controller.chat === shown) == (kind == .claude) && controller.project.agent == kind)
         #expect(await waitUntil { launches.kinds == [kind] })
     }
 

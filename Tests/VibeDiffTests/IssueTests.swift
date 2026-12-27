@@ -161,14 +161,17 @@ struct IssueTests {
         #expect(settings.projectsField.title == "Menu and Coupons" && list.shown.map(\.isCurrent) == [false, true, true])
         list.onChoose(list.shown[0])
         #expect(settings.dropdown == nil && controller.project.linear.projects.isEmpty && controller.sidebar.issues.rows.count == 4)
-        func type(_ text: String) -> LinearSettings {
-            settings.codexCommandField.stringValue = text
-            settings.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: settings.codexCommandField))
+        func type(_ text: String, into field: NSTextField) -> LinearSettings {
+            field.stringValue = text
+            settings.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
             return ProjectStore(storage: fixture.storage, path: controller.project.path).linear
         }
-        let own = type("$mine")
+        let own = type("$mine", into: settings.codexCommandField)
         #expect(own.commandCodex == "$mine" && own.command == nil)
-        #expect(type("").commandCodex == nil)
+        #expect(type("", into: settings.codexCommandField).commandCodex == nil)
+        let claudes = type("/mine", into: settings.commandField)
+        #expect(claudes.command == "/mine" && claudes.commandCodex == nil)
+        #expect(type("", into: settings.commandField).command == nil)
         settings.linearSwitch.performClick(nil)
         #expect(controller.isInProject && !controller.showsIssues && controller.strip.buttons[.issues]?.isHidden == true && ProjectStore(storage: fixture.storage, path: controller.project.path).linear == LinearSettings())
         click(settings.doneButton)
