@@ -278,6 +278,8 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         guard source === terminalView, isRunning else { return }
         start.rawTitle = title
         guard let name = kind.conversationName(inTitle: title), name != conversationTitle else { return }
+        // A restart shows the placeholder first; the name the tab has stays.
+        guard conversationTitle.isEmpty || !kind.isStartupPlaceholder(name) else { return }
         conversationTitle = name
         onChange?()
     }

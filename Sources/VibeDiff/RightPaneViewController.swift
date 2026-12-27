@@ -150,8 +150,7 @@ final class RightPaneViewController: NSViewController {
 
     private func title(_ chat: ClaudeTab) -> String {
         let words = chat.conversationTitle.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        // Before a conversation has a name, Claude Code titles the terminal "Claude Code".
-        guard !words.isEmpty, chat.kind != .claude || words != "Claude Code" else { return chat.kind.newChatTitle }
+        guard !words.isEmpty, !chat.kind.isStartupPlaceholder(words) else { return chat.kind.newChatTitle }
         return words.count > 40 ? words.prefix(40) + "\u{2026}" : words
     }
 

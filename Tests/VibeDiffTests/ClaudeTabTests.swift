@@ -164,29 +164,41 @@ struct ClaudeTabTests {
         #expect(probe.controller.rightPane.chats.first?.kind == .claude && claude.item.icon != nil && claude.item.icon !== codex.item.icon)
     }
 
-    @Test func aChatKeepsItsKindAndItsNameWhenItStartsAgain() async throws {
+    @Test(arguments: [AgentKind.claude, .codex])
+    func aChatKeepsItsKindAndItsNameWhenItStartsAgain(kind: AgentKind) async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
-        probe.controller.rightPane.newChat(.codex)
+        probe.show(kind)
         #expect(await probe.started())
+        // Only a chat that was ready goes on with its conversation when it starts again.
+        #expect(await probe.isReady())
         func title() -> String? { probe.controller.rightPane.bar.tabs.last?.item.title }
         // As both CLIs do when they end.
         probe.say([.title(""), .pasteOff])
         #expect(await waitUntil { probe.takesPastes == false })
         probe.end(3)
-        #expect(await waitUntil { probe.chat.problem == "Codex ended with code 3." })
+        #expect(await waitUntil { probe.chat.problem == "\(kind.displayName) ended with code 3." })
         #expect(title() == "Fix the coupon")
-        _ = try FakeCodex(opening: [.title("shop"), .pasteOn, .report(state: "idle")]).install(in: probe.folder(of: .codex))
+        // What each shows before the resumed conversation has a name.
+        let unnamed = kind == .claude ? "\u{2733} Claude Code" : "shop"
+        switch kind {
+        case .claude: _ = try FakeClaude(title: unnamed).install(in: probe.folder(of: kind))
+        case .codex: _ = try FakeCodex(opening: [.title(unnamed), .pasteOn, .report(state: "idle")]).install(in: probe.folder(of: kind))
+        }
         try probe.startAgain()
         #expect(await probe.launched(2))
-        #expect(probe.launches == [["--no-daemon"], ["resume", "--last", "--no-daemon"]] && probe.chat.kind == .codex)
-        #expect(await waitUntil { probe.takesPastes == true })
+        let launches = kind == .claude ? [[], ["--continue"]] : [["--no-daemon"], ["resume", "--last", "--no-daemon"]]
+        #expect(probe.launches == launches && probe.chat.kind == kind)
+        #expect(await waitUntil { probe.takesPastes == true && probe.chat.rawTitle == unnamed })
         await probe.mainQueueDrained()
         #expect(title() == "Fix the coupon")
-        probe.say([.title("Count cups | shop")])
+        probe.say([.title(kind == .claude ? "\u{2733} Count cups" : "Count cups | shop")])
         #expect(await waitUntil { title() == "Count cups" })
-        probe.say([.title("Codex | shop")])
-        #expect(await waitUntil { title() == "Codex" })
+        if kind == .codex {
+            // A conversation of Codex may be named after the program.
+            probe.say([.title("Codex | shop")])
+            #expect(await waitUntil { title() == "Codex" })
+        }
     }
 
     @Test func continueLastConversationContinuesIt() async throws {
