@@ -578,8 +578,8 @@ struct ClaudeTabTests {
         #expect(probe.chat.conversationTitle == "Fix the coupon" && told == 0)
     }
 
-    @Test(arguments: [AgentKind.claude, .codex])
-    func withoutClaudeCodeTheTabSaysSo(kind: AgentKind) async throws {
+    @Test(arguments: [(AgentKind.claude, "New Codex Chat"), (.codex, "New Claude Chat")])
+    func withoutClaudeCodeTheTabSaysSo(kind: AgentKind, alternative: String) async throws {
         let fixture = WindowFixture()
         defer { fixture.tearDown() }
         let controller = fixture.open(command: nil)
@@ -587,7 +587,7 @@ struct ClaudeTabTests {
         if kind == .codex { controller.rightPane.newChat(.codex) }
         #expect(await waitUntil { controller.chat.problem?.hasPrefix("\(kind.displayName) was not found.") == true })
         let message = try #require(controller.chat.problem)
-        #expect(message.contains(kind.other.newChatTitle))
+        #expect(message.contains(alternative))
 
         // Readable as a whole in a pane of the usual width.
         controller.window?.layoutIfNeeded()
