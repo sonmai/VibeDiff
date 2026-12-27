@@ -751,7 +751,8 @@ struct ClaudeTabTests {
             ([.report(state: "working")], .working, .active),
             // Codex reports nothing when it asks; only its title changes.
             ([.title("[ ! ] Action Required | Fix the coupon | shop")], .waiting(.question), .waiting),
-            ([.title("\u{280B} Fix the coupon | shop")], .working, .active),
+            // A part's done does not end the chat's turn.
+            ([.report(state: "done", id: "tool"), .title("\u{280B} Fix the coupon | shop")], .working, .active),
             ([.report(state: "done")], .waiting(.finished), .waiting),
             ([.report(state: "error")], .failed, .failed),
             ([.report(state: "blocked", kind: "question")], .waiting(.question), .waiting),
