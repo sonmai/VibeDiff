@@ -14,6 +14,9 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         var hasRootRecord = false
         var hasBeenReady = false
         var hasNamedConversation = false
+        var isFinishedTurnSeen = false
+        /// The delay that runs now; one that is no longer this does nothing.
+        var seenDelay: UUID?
     }
 
     let kind: AgentKind
@@ -34,6 +37,14 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
     /// Runs the check it is given later.
     var scheduleCheck: (@escaping @MainActor () -> Void) -> Void = { check in
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { MainActor.assumeIsolated(check) }
+    }
+    /// Whether the user looks at this chat now.
+    var isLookedAt: () -> Bool = { false }
+    /// Seconds; a shorter glance in passing does not count.
+    static let timeToSee = 0.5
+    /// Runs what it is given after `timeToSee`.
+    var scheduleSeen: (@escaping @MainActor () -> Void) -> Void = { seen in
+        DispatchQueue.main.asyncAfter(deadline: .now() + ClaudeTab.timeToSee) { MainActor.assumeIsolated(seen) }
     }
 
     private var mayStart = false
@@ -208,11 +219,37 @@ final class ClaudeTab: NSViewController, LocalProcessTerminalViewDelegate {
         bar.isHidden = false
     }
 
+    /// What `isLookedAt` answers may have changed.
+    func lookingMayHaveChanged() {
+        if updateActivity() { onChange?() }
+    }
+
+    /// Begins, voids or forgets what makes the finished turn seen.
+    private func updateSeenDelay() {
+        let start = start
+        let isFinished = start.reports.last(where: \.id.isEmpty)?.state == .done
+        if !isFinished { start.isFinishedTurnSeen = false }
+        guard isFinished, !start.isFinishedTurnSeen, isLookedAt() else {
+            start.seenDelay = nil
+            return
+        }
+        guard start.seenDelay == nil else { return }
+        let delay = UUID()
+        start.seenDelay = delay
+        scheduleSeen { [weak self] in
+            guard let self, self.start.seenDelay == delay else { return }
+            self.start.seenDelay = nil
+            self.start.isFinishedTurnSeen = self.isLookedAt()
+            self.lookingMayHaveChanged()
+        }
+    }
+
     /// True when it changed.
     @discardableResult
     private func updateActivity() -> Bool {
+        updateSeenDelay()
         let run: AgentActivity.Run = if problem != nil { .ended } else if let process = start.process { process.isAlive ? .running : .ended } else { .notStarted }
-        let new = AgentActivity(of: kind, run, reports: start.reports, title: start.rawTitle, isFinishedTurnSeen: false)
+        let new = AgentActivity(of: kind, run, reports: start.reports, title: start.rawTitle, isFinishedTurnSeen: start.isFinishedTurnSeen || isLookedAt())
         guard new != activity else { return false }
         activity = new
         return true

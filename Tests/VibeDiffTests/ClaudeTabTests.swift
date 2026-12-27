@@ -112,13 +112,17 @@ final class ClaudeProbe {
     }
 }
 
-/// Collects a tab's readiness checks instead of letting time run them.
+/// Collects a tab's readiness checks, or its delays until a finished turn is seen, instead of letting time run them.
 @MainActor
 final class HeldChecks {
     private(set) var waiting: [@MainActor () -> Void] = []
 
     init(_ chat: ClaudeTab) {
         chat.scheduleCheck = { [weak self] in self?.waiting.append($0) }
+    }
+
+    init(seenOf chat: ClaudeTab) {
+        chat.scheduleSeen = { [weak self] in self?.waiting.append($0) }
     }
 
     func take() -> [@MainActor () -> Void] {
@@ -489,6 +493,75 @@ struct ClaudeTabTests {
         #expect(await waitUntil { probe.input == pasted("first") })
     }
 
+    @Test func aFinishedTurnIsSeenOnceItWasLookedAtForAWhile() async throws {
+        let probe = try ClaudeProbe()
+        defer { probe.tearDown() }
+        let chat = probe.chat, delays = HeldChecks(seenOf: chat)
+        var isLooking = false
+        chat.isLookedAt = { isLooking }
+        func look(_ now: Bool) {
+            isLooking = now
+            chat.lookingMayHaveChanged()
+        }
+        // One report at a time: two that arrive together are merged.
+        func finishATurn() async throws {
+            probe.say([.report(state: "working")])
+            try #require(await waitUntil { chat.activity == .working })
+            probe.say([.report(state: "done")])
+            try #require(await waitUntil { chat.activity != .working })
+        }
+        try #require(await probe.launched())
+        try await finishATurn()
+        #expect(chat.activity == .waiting(.finished) && delays.waiting.isEmpty)
+
+        // A glance: no dot meanwhile, and the turn waits again afterwards.
+        look(true)
+        chat.lookingMayHaveChanged()
+        #expect(chat.activity == .idle && delays.waiting.count == 1)
+        #expect(try probe.status(of: chat) == .none)
+        look(false)
+        #expect(chat.activity == .waiting(.finished))
+        #expect(try probe.status(of: chat) == .waiting)
+
+        // The delay of a glance runs out while the user is away.
+        delays.run()
+        chat.lookingMayHaveChanged()
+        #expect(chat.activity == .waiting(.finished))
+
+        // That of another glance runs out, for the first time, during the next look.
+        look(true)
+        let ofTheGlance = delays.take()
+        #expect(ofTheGlance.count == 1)
+        look(false)
+        look(true)
+        let ofTheNextLook = delays.take()
+        #expect(ofTheNextLook.count == 1)
+        ofTheGlance.forEach { $0() }
+        look(false)
+        #expect(chat.activity == .waiting(.finished))
+
+        look(true)
+        ofTheNextLook.forEach { $0() }
+        delays.run()
+        look(false)
+        #expect(chat.activity == .idle)
+        probe.say([.report(state: "done"), .title("\u{2733} Count cups")])
+        try #require(await waitUntil { chat.conversationTitle == "Count cups" })
+        await probe.mainQueueDrained()
+        #expect(chat.activity == .idle)
+
+        // Two turns in a row before the user's eyes: the delay of the first says nothing about the second.
+        look(true)
+        try await finishATurn()
+        let ofTheFirst = delays.take()
+        #expect(ofTheFirst.count == 1)
+        try await finishATurn()
+        #expect(chat.activity == .idle && delays.waiting.count == 1)
+        ofTheFirst.forEach { $0() }
+        look(false)
+        #expect(chat.activity == .waiting(.finished))
+    }
+
     @Test func aProgramThatIsGoneIsNotWrittenTo() async throws {
         let probe = try ClaudeProbe()
         defer { probe.tearDown() }
@@ -496,11 +569,15 @@ struct ClaudeTabTests {
         let pid = try #require(probe.pid)
         var refused = 0
         probe.chat.onRefuse = { refused += 1 }
+        probe.say([.report(state: "done")])
+        try #require(await waitUntil { probe.chat.activity == .waiting(.finished) })
         // Without an await, so that the tab has not been told of the end.
         probe.end(0)
         try #require(holdMainThread { ProcessRecord(pid) == nil })
         probe.chat.paste("lost")
         #expect(refused == 1 && probe.chat.problem == nil)
+        probe.chat.lookingMayHaveChanged()
+        #expect(probe.chat.activity == .failed && probe.chat.problem == nil)
         #expect(await waitUntil { probe.chat.problem != nil })
         #expect(probe.input == pasted("ready"))
     }
