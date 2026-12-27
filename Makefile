@@ -4,6 +4,7 @@ TEST_FLAGS := $(if $(TESTING_PLUGINS),-Xswiftc -plugin-path -Xswiftc $(TESTING_P
 endif
 
 FILTER ?=
+PIXELS ?=
 # In a hidden folder: Spotlight would show a second Jervis next to the installed one.
 APP := .build/app/Jervis.app
 STAGING := .build/app/staging
@@ -31,7 +32,7 @@ TEST_LOG := .build/test.log
 
 test: dependencies
 	@mkdir -p .build
-	@{ swift test $(TEST_FLAGS) $(if $(FILTER),--filter $(FILTER)); echo $$? > $(TEST_LOG).status; } 2>&1 | tee $(TEST_LOG)
+	@{ $(if $(PIXELS),VIBEDIFF_PIXELS=$(PIXELS)) swift test $(TEST_FLAGS) $(if $(FILTER),--filter '$(FILTER)'); echo $$? > $(TEST_LOG).status; } 2>&1 | tee $(TEST_LOG)
 	@started=$$(grep -c 'Test run started' $(TEST_LOG)); \
 	ended=$$(grep -cE 'Test run with [0-9]+ tests? .*(passed|failed)' $(TEST_LOG)); \
 	if [ "$$started" -ne "$$ended" ]; then echo "error: $$started test runs started but $$ended printed a summary" >&2; exit 1; fi; \

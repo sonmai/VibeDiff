@@ -3,6 +3,9 @@ import Testing
 import VibeDiffCore
 @testable import VibeDiff
 
+// These depend on the machine's rendering, so they run only on request: `make test PIXELS=1`.
+nonisolated let checksRenderedColors = ProcessInfo.processInfo.environment["VIBEDIFF_PIXELS"] == "1"
+
 /// Renders the view and reads real pixels, so a color that never reaches the screen is caught.
 @Suite(.serialized) @MainActor
 struct CodeViewPixelTests {
@@ -41,7 +44,7 @@ struct CodeViewPixelTests {
         return (rep, CGFloat(rep.pixelsWide) / view.visibleRect.width, appearance)
     }
 
-    @Test(arguments: [NSAppearance.Name.darkAqua, .aqua])
+    @Test(.enabled(if: checksRenderedColors), arguments: [NSAppearance.Name.darkAqua, .aqua])
     func textNumbersSignsAndFoldLabelUseTheThemeColors(_ name: NSAppearance.Name) {
         let fixture = CodeFixture(width: 900, height: 400)
         fixture.show(CodeFixture.sample(["let value = 1", "keep going"]))
@@ -112,7 +115,7 @@ struct CodeViewPixelTests {
         #expect(result.contrast > 0.12)
     }
 
-    @Test func explicitRangeColorsStillWin() {
+    @Test(.enabled(if: checksRenderedColors)) func explicitRangeColorsStillWin() {
         let fixture = CodeFixture(width: 900, height: 400)
         fixture.codeView.colorSource = { _, lines in lines.map { _ in [ColoredRange(range: 0..<3, color: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))] } }
         fixture.show(CodeFixture.sample(["let value = 1", "keep going"]))
@@ -123,7 +126,7 @@ struct CodeViewPixelTests {
         #expect(result.nearest < 0.2, "nearest \(result.nearest)")
     }
 
-    @Test func cachedLinesFollowTheAppearanceOfTheView() {
+    @Test(.enabled(if: checksRenderedColors)) func cachedLinesFollowTheAppearanceOfTheView() {
         let fixture = CodeFixture(width: 900, height: 400)
         let dynamic = NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1) : NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
